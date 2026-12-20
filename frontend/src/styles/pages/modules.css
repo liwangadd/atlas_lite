@@ -32,24 +32,6 @@
   font-weight: var(--ui-font-weight-semibold);
 }
 
-.lineage-controls-bar {
-  padding: var(--ui-space-3) var(--ui-space-4);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-
-.lineage-controls-left {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.lineage-controls-left > * {
-  margin-right: var(--ui-space-2-5);
-}
-
 .ingestion-ddl-area {
   font-family: var(--ui-font-family-mono);
   font-size: var(--ui-font-size-xs);

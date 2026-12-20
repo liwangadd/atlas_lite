@@ -15,9 +15,6 @@ const TableDetailPage = lazy(() =>
 const SearchPage = lazy(() =>
   import("./pages/SearchPage").then((m) => ({ default: m.SearchPage })),
 );
-const LineagePage = lazy(() =>
-  import("./pages/LineagePage").then((m) => ({ default: m.LineagePage })),
-);
 const ClassificationPage = lazy(() =>
   import("./pages/ClassificationPage").then((m) => ({ default: m.ClassificationPage })),
 );
@@ -75,7 +72,6 @@ export function App() {
           <Route path="/catalog" element={<CatalogPage />} />
           <Route path="/tables/:id" element={<TableDetailPage />} />
           <Route path="/search" element={<SearchPage />} />
-          <Route path="/lineage" element={<LineagePage />} />
           <Route path="/classifications" element={<ClassificationPage />} />
           <Route path="/glossary" element={<GlossaryPage />} />
           <Route path="/ingestion" element={<IngestionPage />} />

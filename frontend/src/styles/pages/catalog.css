@@ -627,6 +627,10 @@
   text-align: center;
 }
 
+.catalog-page-size-select {
+  width: 104px;
+}
+
 /* ---------- 移动端抽屉导航 ---------- */
 .catalog-nav-drawer .ant-drawer-body {
   padding: 0;

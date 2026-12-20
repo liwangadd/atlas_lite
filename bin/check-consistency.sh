@@ -30,7 +30,7 @@ from pathlib import Path
 import sys
 
 EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".json", ".md", ".sh", ".yaml", ".yml", ".css", ".html", ".txt"}
-SKIP_DIRS = {".git", ".venv", "node_modules", "dist", "__pycache__", ".pytest_cache", ".ruff_cache", "data", "logs"}
+SKIP_DIRS = {".git", ".venv", "node_modules", "dist", "__pycache__", ".pytest_cache", ".ruff_cache", "data", "logs", "offline-release"}
 bad = False
 for path in Path(".").rglob("*"):
     if any(part in SKIP_DIRS for part in path.parts):

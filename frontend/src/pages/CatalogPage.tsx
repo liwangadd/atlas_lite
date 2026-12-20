@@ -43,6 +43,7 @@ import { useMessageApi } from "../hooks/useMessageApi";
 import { getErrorMessage } from "../utils/error";
 import { EMPTY_TEXT, formatDateTime } from "../utils/format";
 import { DATA_SOURCE_LABELS, TABLE_TYPE_LABELS, toLabelOptions } from "../utils/metaOptions";
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from "../utils/pagination";
 
 type ViewMode = "table" | "card";
 type NavMode = "tree" | "class";
@@ -84,6 +85,7 @@ export function CatalogPage() {
   const [tables, setTables] = useState<TableListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [searchNonce, setSearchNonce] = useState(0);
   const [loading, setLoading] = useState(false);
   const tablesRequestSeqRef = useRef(0);
@@ -182,7 +184,7 @@ export function CatalogPage() {
       try {
         const res = await fetchTables({
           page: targetPage,
-          page_size: 15,
+          page_size: pageSize,
           data_source_id: selectedDsId,
           database_id: selectedDbId,
           table_type: tableType || undefined,
@@ -202,7 +204,7 @@ export function CatalogPage() {
         }
       }
     },
-    [selectedDsId, selectedDbId, tableType, clsFilter, keyword, msg],
+    [selectedDsId, selectedDbId, tableType, clsFilter, keyword, pageSize, msg],
   );
 
   useEffect(() => {
@@ -740,10 +742,15 @@ export function CatalogPage() {
                 scroll={{ x: "max-content" }}
                 pagination={{
                   current: page,
-                  pageSize: 15,
+                  pageSize,
                   total,
+                  showSizeChanger: true,
+                  pageSizeOptions: PAGE_SIZE_OPTIONS,
                   showTotal: (t) => `共 ${t} 张表`,
-                  onChange: (p) => setPage(p),
+                  onChange: (p, size) => {
+                    setPage(p);
+                    setPageSize(size);
+                  },
                 }}
               />
             </div>
@@ -795,15 +802,28 @@ export function CatalogPage() {
                   上一页
                 </Button>
                 <span className="catalog-page-indicator">
-                  {page} / {Math.max(1, Math.ceil(total / 15))}
+                  {page} / {Math.max(1, Math.ceil(total / pageSize))}
                 </span>
                 <Button
                   size="small"
-                  disabled={page >= Math.ceil(total / 15) || loading}
+                  disabled={page >= Math.ceil(total / pageSize) || loading}
                   onClick={() => setPage((p) => p + 1)}
                 >
                   下一页
                 </Button>
+                <Select
+                  size="small"
+                  className="catalog-page-size-select"
+                  value={pageSize}
+                  onChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                  options={PAGE_SIZE_OPTIONS.map((size) => ({
+                    value: size,
+                    label: `${size} 条/页`,
+                  }))}
+                />
               </div>
             </div>
           )}

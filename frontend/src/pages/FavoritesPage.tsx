@@ -335,7 +335,9 @@ export function FavoritesPage() {
                   <button
                     type="button"
                     className="fav-item-title"
-                    onClick={() => navigate(buildEntityPath(row.entity_type, row.entity_id))}
+                    onClick={() =>
+                      navigate(buildEntityPath(row.entity_type, row.entity_id, row.table_id))
+                    }
                   >
                     {row.entity_name}
                   </button>

@@ -3,7 +3,6 @@ import { Avatar, Button, Drawer, Dropdown, Menu, Tag } from "antd";
 import {
   AuditOutlined,
   BookOutlined,
-  BranchesOutlined,
   CloudUploadOutlined,
   DatabaseOutlined,
   LogoutOutlined,
@@ -29,7 +28,6 @@ const NAV_GROUPS = [
     items: [
       { path: "/catalog", label: "资产目录", icon: <DatabaseOutlined /> },
       { path: "/search", label: "全局搜索", icon: <SearchOutlined /> },
-      { path: "/lineage", label: "数据血缘", icon: <BranchesOutlined /> },
     ],
   },
   {

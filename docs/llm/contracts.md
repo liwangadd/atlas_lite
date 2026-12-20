@@ -85,6 +85,7 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
 - 前缀关键字必须以空白或 `:` / `：` 与查询词分隔；未跟分隔符时按普通关键词处理。仅输入前缀加空格（如 `表 `）时按该类型浏览全部资产。
 - 命令面板支持 `Tab` 补全唯一类型前缀（如 `t` → `table `），`↑/↓` 切换结果，回车打开当前项；无结果或点击「查看全部结果」时跳转 `/search?keyword=...&entity_type=...`（空值省略）。
 - 快捷搜索接口 `GET /api/v1/search/quick` 支持 `entity_type` 查询参数（取值同 `ENTITY_TYPES`），与 `GET /api/v1/search` 的 `entity_type` 过滤语义一致；`keyword` 可为空，仅按类型浏览。
+- `process`（血缘任务）无独立页面：搜索结果通过 `table_id` 返回该任务关联的首张表（`LineageEdge` 中最小的 `table_id`），前端跳转 `/tables/{table_id}?tab=lineage`；任务未关联任何表时 `table_id` 为 `null`，快捷搜索兜底回 `/catalog`。
 - 全局搜索页提交时把类型前缀归并到筛选状态 `entity_type`，输入框只保留查询词；筛选芯片与左侧「资产类型」Facet 同步高亮，保存搜索时以生效的 `keyword` 与 `entity_type` 落库。
 
 ## 8. 我的收藏列表契约
@@ -95,6 +96,7 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
   - `entity_type`：可选，取值 `table` / `database` / `classification` / `glossary_term` / `process`，非法值返回 `422`；
   - `sort_by`：`created_at`（默认）或 `name`；`sort_order`：`desc`（默认）或 `asc`，非法值返回 `422`。
 - 响应体：`{ items: FavoriteRead[], total: number, page: number, page_size: number, type_counts: Record<string, number> }`。
+- `FavoriteRead.table_id`：可定位到具体数据表的收藏才返回该表 ID（`table` 取自身；`process` 取其关联的首张表），其余类型为 `null`；前端「我的收藏」用 `buildEntityPath(entity_type, entity_id, table_id)` 跳转，`process` 因此进入对应表详情页的血缘模块。
 - `items` 为按筛选与排序后的当前页数据，`total` 为筛选后的总条数；`type_counts` 统计当前用户全部收藏按 `entity_type` 的数量，不受 `keyword` / `entity_type` 与分页影响，用于前端类型筛选芯片计数与「全部」总数。
 - 排序语义：`created_at` 按 `(created_at, id)`，`name` 按 `(entity_name.casefold(), id)`，`sort_order=desc` 时整体反转。
 - 前端「我的收藏」页的关键词搜索（300ms 防抖 + 回车立即提交）、类型筛选、排序与分页均调用该接口；移除收藏后若当前页为空则回退上一页。
@@ -109,3 +111,18 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
   - `tree_roots`：与 `GET /api/v1/catalog/tree` 不传 `parent_key` 时相同的根层数据源节点列表。
 - `GET /api/v1/catalog/tree`（含懒加载子节点）保持原契约不变；`GET /api/v1/catalog/tables` 的筛选、排序与分页语义保持不变，当前页结果仅装配当前页的表字段数、标签与术语。
 - `ClassificationRead.attached_count`（分类标签直接打标数）仅统计仍然有效的表 / 字段上的打标记录，不包含已软删除实体残留的关联；沿血缘或字段传播生效的标签不计入该数量。
+
+## 10. 分类标签资产列表契约
+
+- `GET /api/v1/classifications/{cls_id}/assets` 返回分页结构 `{ items: TaggedAssetItem[], total: number, page: number, page_size: number }`，参数与第 1 节通用分页一致（`page` 默认 1，`page_size` 默认 20，取 1..200）。
+- 仅返回该标签下有效的**直接挂载**资产（表 / 字段），沿血缘或字段传播生效的标签不在列表内；已软删除的表 / 字段不进入 `items`，也不计入 `total`。
+- `items` 按挂载记录顺序切片；`total` 为过滤软删后的可见资产总数。前端「分类标签」页右侧表格据此分页，并支持切换每页条数（10 / 20 / 50 / 100）。
+
+## 11. 数据表详情页血缘模块契约
+
+- 数据血缘不设一级菜单与独立工作台页面，仅在数据表详情页 `/tables/{id}?tab=lineage` 展示当前表的上下游邻域。
+- 查看参数：方向可选 `both`（双向，默认）/ `upstream`（仅上游）/ `downstream`（仅下游），深度 1..5（默认 3），分别透传给 `GET /api/v1/lineage/graph` 的 `direction` 与 `depth`。
+- 新增血缘：`POST /api/v1/lineage/processes`，当前表固定为链路一端——「新增上游血缘」时当前表写入 `output_table_ids`，选择的对端表写入 `input_table_ids`；「新增下游血缘」时当前表写入 `input_table_ids`，对端表写入 `output_table_ids`。表单的源表/目标表下拉走 `GET /api/v1/catalog/tables?keyword=...` 远程搜索（展示 `database_name.name`），不再一次拉取全量表列表。
+- 连线删除：图上悬停连线可删除，确认后调用 `DELETE /api/v1/lineage/edges/{edge_id}`，成功后刷新当前表详情（上下游计数）与血缘图。
+- 任务节点点击：调用 `GET /api/v1/lineage/processes/{process_id}`，以抽屉展示任务类型、负责人、描述、输入/输出表（可点击跳转对应表详情血缘模块）与转换 SQL。
+- 后端血缘接口（中心表图、任务列表、任务详情、任务/连线增删）保留不变；`GET /api/v1/lineage/graph` 不传 `table_id` 的全局图能力仍可用，但前端不再提供全局入口。

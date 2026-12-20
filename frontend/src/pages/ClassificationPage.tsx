@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
 import { DeleteOutlined, EditOutlined, PlusOutlined, TagsOutlined } from "@ant-design/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -9,7 +9,7 @@ import {
   fetchClassifications,
   updateClassification,
 } from "../api/classification";
-import { ClassificationRead, TaggedAssetItem } from "../api/types";
+import { ClassificationRead, PaginationPage, TaggedAssetItem } from "../api/types";
 import { useAuth } from "../app/authContextValue";
 import { EntityModal } from "../components/EntityModal";
 import { PageEmpty } from "../components/PageEmpty";
@@ -18,6 +18,7 @@ import { TagBadge } from "../components/TagBadge";
 import { useMessageApi } from "../hooks/useMessageApi";
 import { getErrorMessage } from "../utils/error";
 import { TAG_COLOR_OPTIONS } from "../utils/metaOptions";
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from "../utils/pagination";
 
 export function ClassificationPage() {
   const navigate = useNavigate();
@@ -29,7 +30,12 @@ export function ClassificationPage() {
   const [selectedId, setSelectedId] = useState<number | null>(
     params.get("id") ? Number(params.get("id")) : null,
   );
-  const [assets, setAssets] = useState<TaggedAssetItem[]>([]);
+  const [assetPage, setAssetPage] = useState<PaginationPage<TaggedAssetItem> | null>(null);
+  // 选中标签即会拉取资产，初始置 true 避免表格先闪一帧空数据
+  const [assetLoading, setAssetLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const assetsSeqRef = useRef(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ClassificationRead | null>(null);
   const [form] = Form.useForm();
@@ -52,13 +58,23 @@ export function ClassificationPage() {
 
   useEffect(() => {
     if (!selectedId) {
-      setAssets([]);
+      setAssetPage(null);
       return;
     }
-    fetchClassificationAssets(selectedId)
-      .then(setAssets)
-      .catch((err) => msg.error(getErrorMessage(err)));
-  }, [selectedId, msg]);
+    const seq = assetsSeqRef.current + 1;
+    assetsSeqRef.current = seq;
+    setAssetLoading(true);
+    fetchClassificationAssets(selectedId, { page, page_size: pageSize })
+      .then((res) => {
+        if (seq === assetsSeqRef.current) setAssetPage(res);
+      })
+      .catch((err) => {
+        if (seq === assetsSeqRef.current) msg.error(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (seq === assetsSeqRef.current) setAssetLoading(false);
+      });
+  }, [selectedId, page, pageSize, msg]);
 
   const current = list.find((c) => c.id === selectedId) || null;
 
@@ -134,7 +150,11 @@ export function ClassificationPage() {
               <div
                 key={cls.id}
                 className={`split-list-item ${cls.id === selectedId ? "split-list-item-active" : ""}`}
-                onClick={() => setSelectedId(cls.id)}
+                onClick={() => {
+                  setSelectedId(cls.id);
+                  setPage(1);
+                  setAssetPage(null);
+                }}
               >
                 <span style={{ paddingLeft: cls.parent_id ? 16 : 0 }}>
                   <TagBadge name={cls.name} color={cls.color} />
@@ -186,6 +206,8 @@ export function ClassificationPage() {
                               await deleteClassification(current.id);
                               msg.success("已删除标签");
                               setSelectedId(null);
+                              setPage(1);
+                              setAssetPage(null);
                               void loadList();
                             } catch (err) {
                               msg.error(getErrorMessage(err));
@@ -202,13 +224,25 @@ export function ClassificationPage() {
 
               <div className="ui-card-pad">
                 <div className="ui-section-label" style={{ marginBottom: 10 }}>
-                  直接挂载资产 ({assets.length})
+                  直接挂载资产 ({assetPage?.total || 0})
                 </div>
                 <Table
                   rowKey={(r) => `${r.entity_type}:${r.entity_id}`}
+                  loading={assetLoading}
                   columns={columns}
-                  dataSource={assets}
-                  pagination={false}
+                  dataSource={assetPage?.items || []}
+                  pagination={{
+                    current: page,
+                    pageSize,
+                    total: assetPage?.total || 0,
+                    showSizeChanger: true,
+                    pageSizeOptions: PAGE_SIZE_OPTIONS,
+                    showTotal: (t) => `共 ${t} 项`,
+                    onChange: (p, size) => {
+                      setPage(p);
+                      setPageSize(size);
+                    },
+                  }}
                   scroll={{ x: "max-content" }}
                 />
               </div>

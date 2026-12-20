@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Form, Input, Pagination } from "antd";
+import { Button, Form, Input, Pagination, Spin } from "antd";
 import { SaveOutlined, SearchOutlined } from "@ant-design/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { searchAssets } from "../api/search";
@@ -7,13 +7,16 @@ import { SearchResponse, SearchResultItem } from "../api/types";
 import { createSavedSearch } from "../api/workspace";
 import { EntityModal } from "../components/EntityModal";
 import { SearchScopeChips } from "../components/SearchScopeChips";
+import { PageLoading } from "../components/Loading";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
 import { TagBadge } from "../components/TagBadge";
 import { useMessageApi } from "../hooks/useMessageApi";
 import { buildEntityPath } from "../utils/entityLinks";
 import { getErrorMessage } from "../utils/error";
+import { SPIN_SIZE } from "../utils/loading";
 import { DATA_SOURCE_LABELS, ENTITY_TYPE_LABELS } from "../utils/metaOptions";
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from "../utils/pagination";
 import { getSearchScope, parseSearchInput } from "../utils/searchScope";
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -31,8 +34,10 @@ export function SearchPage() {
   const [clsId, setClsId] = useState(searchParams.get("classification_id") || "");
   const [owner, setOwner] = useState(searchParams.get("owner") || "");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [data, setData] = useState<SearchResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  // 进入页面即会发起首次查询，初始置 true 避免先闪一下「没有匹配的结果」
+  const [loading, setLoading] = useState(true);
 
   // Alfred 风格类型前缀（如「表 订单」「table:订单」）实时生效：前缀优先于左侧/芯片的类型选择
   const parsed = parseSearchInput(inputValue);
@@ -69,7 +74,7 @@ export function SearchPage() {
         classification_id: clsId ? Number(clsId) : undefined,
         owner: owner || undefined,
         page: targetPage,
-        page_size: 12,
+        page_size: pageSize,
       };
       const key = JSON.stringify(params);
       if (inflightSearchKeyRef.current === key) return;
@@ -92,7 +97,7 @@ export function SearchPage() {
         }
       }
     },
-    [appliedKeyword, appliedEntityType, sourceType, clsId, owner, msg],
+    [appliedKeyword, appliedEntityType, sourceType, clsId, owner, pageSize, msg],
   );
 
   useEffect(() => {
@@ -270,64 +275,78 @@ export function SearchPage() {
         </div>
 
         <div>
-          {(data?.items || []).length === 0 ? (
-            <div className="ui-card">
-              <PageEmpty title="没有匹配的结果" description="尝试缩短关键词或放宽左侧筛选条件" />
-            </div>
+          {loading && !data ? (
+            <PageLoading />
           ) : (
-            <>
-              {(data?.items || []).map((item) => (
-                <div
-                  key={`${item.entity_type}:${item.entity_id}`}
-                  className="search-result-card"
-                  onClick={() => handleOpen(item)}
-                >
-                  <div className="search-result-head">
-                    <div>
-                      <div className="search-result-title-row">
-                        <span className="search-result-title">{item.title}</span>
-                        {item.display_name ? (
-                          <span className="search-result-cn">{item.display_name}</span>
-                        ) : null}
-                      </div>
-                      <div className="search-result-sub">
-                        {item.subtitle}
-                        {item.owner ? ` · 负责人：${item.owner}` : ""}
-                      </div>
-                    </div>
-                    <span className="atlas-tag-badge atlas-tag-badge-slate">
-                      {ENTITY_TYPE_LABELS[item.entity_type] || item.entity_type}
-                    </span>
-                  </div>
-                  {item.description ? (
-                    <div className="search-result-desc" title={item.description}>
-                      {item.description}
-                    </div>
-                  ) : null}
-                  {item.tags.length > 0 ? (
-                    <div style={{ marginTop: 8 }} className="ui-tag-flow">
-                      {item.tags.map((tg, idx) => (
-                        <TagBadge
-                          key={`${tg.name}-${tg.source}-${idx}`}
-                          name={tg.name}
-                          color={tg.color}
-                          source={tg.source}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
+            <Spin size={SPIN_SIZE} spinning={loading} tip="加载中...">
+              {(data?.items || []).length === 0 ? (
+                <div className="ui-card">
+                  <PageEmpty
+                    title="没有匹配的结果"
+                    description="尝试缩短关键词或放宽左侧筛选条件"
+                  />
                 </div>
-              ))}
-              <div style={{ textAlign: "right", marginTop: 12 }}>
-                <Pagination
-                  current={page}
-                  pageSize={12}
-                  total={data?.total || 0}
-                  showTotal={(t) => `共 ${t} 条结果`}
-                  onChange={(p) => setPage(p)}
-                />
-              </div>
-            </>
+              ) : (
+                <>
+                  {(data?.items || []).map((item) => (
+                    <div
+                      key={`${item.entity_type}:${item.entity_id}`}
+                      className="search-result-card"
+                      onClick={() => handleOpen(item)}
+                    >
+                      <div className="search-result-head">
+                        <div>
+                          <div className="search-result-title-row">
+                            <span className="search-result-title">{item.title}</span>
+                            {item.display_name ? (
+                              <span className="search-result-cn">{item.display_name}</span>
+                            ) : null}
+                          </div>
+                          <div className="search-result-sub">
+                            {item.subtitle}
+                            {item.owner ? ` · 负责人：${item.owner}` : ""}
+                          </div>
+                        </div>
+                        <span className="atlas-tag-badge atlas-tag-badge-slate">
+                          {ENTITY_TYPE_LABELS[item.entity_type] || item.entity_type}
+                        </span>
+                      </div>
+                      {item.description ? (
+                        <div className="search-result-desc" title={item.description}>
+                          {item.description}
+                        </div>
+                      ) : null}
+                      {item.tags.length > 0 ? (
+                        <div style={{ marginTop: 8 }} className="ui-tag-flow">
+                          {item.tags.map((tg, idx) => (
+                            <TagBadge
+                              key={`${tg.name}-${tg.source}-${idx}`}
+                              name={tg.name}
+                              color={tg.color}
+                              source={tg.source}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                  <div style={{ textAlign: "right", marginTop: 12 }}>
+                    <Pagination
+                      current={page}
+                      pageSize={pageSize}
+                      total={data?.total || 0}
+                      showTotal={(t) => `共 ${t} 条结果`}
+                      showSizeChanger
+                      pageSizeOptions={PAGE_SIZE_OPTIONS}
+                      onChange={(p, size) => {
+                        setPage(p);
+                        setPageSize(size);
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+            </Spin>
           )}
         </div>
       </div>

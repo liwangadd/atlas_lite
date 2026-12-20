@@ -4,7 +4,7 @@
   margin-top: 14px;
 }
 
-/* 其他页面（血缘工作台、术语表）复用的代码块样式 */
+/* 其他页面（血缘任务详情、术语表）复用的代码块样式 */
 .td-code-box {
   background: var(--ui-bg-sunken);
   border: 1px solid var(--ui-border);
@@ -1116,6 +1116,117 @@
   min-height: 0;
 }
 
+.td-lineage-select {
+  width: 128px;
+}
+
+.td-lineage-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: -6px;
+}
+
+.td-lineage-actions > * {
+  margin-bottom: 6px;
+}
+
+.td-lineage-actions > * + * {
+  margin-left: var(--ui-space-2);
+}
+
+/* 新增血缘弹窗中「当前表固定为一端」的只读提示条 */
+.td-lineage-fixed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  background: var(--ui-bg-sunken);
+  border: 1px dashed var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  margin-bottom: var(--ui-space-2);
+}
+
+.td-lineage-fixed > * {
+  margin-right: var(--ui-space-2-5);
+  margin-bottom: 2px;
+}
+
+.td-lineage-fixed > *:last-child {
+  margin-right: 0;
+}
+
+.td-lineage-fixed-name {
+  font-family: var(--ui-font-family-mono);
+  font-size: var(--ui-font-size-sm);
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-text-1);
+}
+
+.td-lineage-fixed-role {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+}
+
+/* 血缘任务详情抽屉 */
+.td-process-detail > * + * {
+  margin-top: 14px;
+}
+
+.td-process-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.td-process-meta > * + * {
+  margin-left: var(--ui-space-2);
+}
+
+.td-process-desc {
+  margin: 0;
+  font-size: var(--ui-font-size-sm);
+  line-height: 1.6;
+  color: var(--ui-text-2);
+}
+
+.td-process-tables {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: var(--ui-space-2);
+  margin-right: calc(-1 * var(--ui-space-1-5));
+  margin-bottom: calc(-1 * var(--ui-space-1-5));
+}
+
+.td-process-tables > * {
+  margin-right: var(--ui-space-1-5);
+  margin-bottom: var(--ui-space-1-5);
+}
+
+.td-process-table-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--ui-tag-blue-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-tag-blue-bg);
+  color: var(--ui-tag-blue-text);
+  font-size: var(--ui-font-size-xs);
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.td-process-table-chip:hover {
+  border-color: var(--ui-brand-5);
+}
+
+.td-process-table-chip-out {
+  border-color: var(--ui-tag-purple-border);
+  background: var(--ui-tag-purple-bg);
+  color: var(--ui-tag-purple-text);
+}
+
 /* ---------- 标签与传播 ---------- */
 .td-summary-inline {
   display: flex;
@@ -1896,6 +2007,15 @@
   }
 
   .td-toolbar > .td-btn {
+    align-self: flex-start;
+    margin-top: 2px;
+  }
+
+  .td-lineage-select {
+    width: 100%;
+  }
+
+  .td-lineage-actions {
     align-self: flex-start;
     margin-top: 2px;
   }

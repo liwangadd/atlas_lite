@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Form, Input, Modal, Select, Space, Tag } from "antd";
+import { Button, Form, Input, Modal, Select, Space, Spin, Tag } from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -22,10 +22,12 @@ import {
 import { GlossaryCategoryRead, GlossaryTermRead, TableListItem } from "../api/types";
 import { useAuth } from "../app/authContextValue";
 import { EntityModal } from "../components/EntityModal";
+import { PageLoading } from "../components/Loading";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
 import { useMessageApi } from "../hooks/useMessageApi";
 import { getErrorMessage } from "../utils/error";
+import { SPIN_SIZE } from "../utils/loading";
 
 export function GlossaryPage() {
   const navigate = useNavigate();
@@ -38,6 +40,8 @@ export function GlossaryPage() {
   const [selectedCatId, setSelectedCatId] = useState<number | null>(null);
   const [terms, setTerms] = useState<GlossaryTermRead[]>([]);
   const [allTables, setAllTables] = useState<TableListItem[]>([]);
+  // 进入页面即会加载术语，初始置 true 避免先闪一下「暂无业务术语」
+  const [loading, setLoading] = useState(true);
 
   const [catModal, setCatModal] = useState(false);
   const [termModal, setTermModal] = useState(false);
@@ -49,6 +53,7 @@ export function GlossaryPage() {
   const [linkForm] = Form.useForm();
 
   const loadAll = useCallback(async () => {
+    setLoading(true);
     try {
       const [cats, tms, tbls] = await Promise.all([
         fetchGlossaryCategories(),
@@ -60,6 +65,8 @@ export function GlossaryPage() {
       setAllTables(tbls.items);
     } catch (err) {
       msg.error(getErrorMessage(err));
+    } finally {
+      setLoading(false);
     }
   }, [selectedCatId, msg]);
 
@@ -133,111 +140,120 @@ export function GlossaryPage() {
         </div>
 
         <div>
-          {terms.length === 0 ? (
-            <div className="ui-card">
-              <PageEmpty title="暂无业务术语" description="点击右上角「新建术语」录入指标口径" />
-            </div>
+          {loading && terms.length === 0 ? (
+            <PageLoading />
           ) : (
-            terms.map((tm) => (
-              <div
-                id={`glossary-term-${tm.id}`}
-                className={`glossary-term-card ${tm.id === highlightTermId ? "glossary-term-card-highlight" : ""}`}
-                key={tm.id}
-              >
-                <div className="glossary-term-head">
-                  <Space size={8}>
-                    <span className="glossary-term-name">{tm.name}</span>
-                    {tm.abbreviation ? <Tag color="purple">{tm.abbreviation}</Tag> : null}
-                    <Tag>{tm.category_name}</Tag>
-                  </Space>
-                  {canEdit ? (
-                    <Space size={4}>
-                      <Button
-                        size="small"
-                        icon={<LinkOutlined />}
-                        onClick={() => {
-                          linkForm.resetFields();
-                          setLinkTargetTerm(tm);
-                        }}
-                      >
-                        关联表
-                      </Button>
-                      <Button
-                        type="text"
-                        size="small"
-                        icon={<EditOutlined />}
-                        onClick={() => {
-                          setEditingTerm(tm);
-                          termForm.setFieldsValue(tm);
-                          setTermModal(true);
-                        }}
-                      />
-                      <Button
-                        type="text"
-                        size="small"
-                        danger
-                        icon={<DeleteOutlined />}
-                        onClick={() => {
-                          Modal.confirm({
-                            title: `删除术语「${tm.name}」？`,
-                            okType: "danger",
-                            autoFocusButton: "cancel",
-                            onOk: async () => {
-                              await deleteGlossaryTerm(tm.id);
-                              msg.success("已删除术语");
-                              void loadAll();
-                            },
-                          });
-                        }}
-                      />
-                    </Space>
-                  ) : null}
+            <Spin size={SPIN_SIZE} spinning={loading} tip="加载中...">
+              {terms.length === 0 ? (
+                <div className="ui-card">
+                  <PageEmpty
+                    title="暂无业务术语"
+                    description="点击右上角「新建术语」录入指标口径"
+                  />
                 </div>
+              ) : (
+                terms.map((tm) => (
+                  <div
+                    id={`glossary-term-${tm.id}`}
+                    className={`glossary-term-card ${tm.id === highlightTermId ? "glossary-term-card-highlight" : ""}`}
+                    key={tm.id}
+                  >
+                    <div className="glossary-term-head">
+                      <Space size={8}>
+                        <span className="glossary-term-name">{tm.name}</span>
+                        {tm.abbreviation ? <Tag color="purple">{tm.abbreviation}</Tag> : null}
+                        <Tag>{tm.category_name}</Tag>
+                      </Space>
+                      {canEdit ? (
+                        <Space size={4}>
+                          <Button
+                            size="small"
+                            icon={<LinkOutlined />}
+                            onClick={() => {
+                              linkForm.resetFields();
+                              setLinkTargetTerm(tm);
+                            }}
+                          >
+                            关联表
+                          </Button>
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<EditOutlined />}
+                            onClick={() => {
+                              setEditingTerm(tm);
+                              termForm.setFieldsValue(tm);
+                              setTermModal(true);
+                            }}
+                          />
+                          <Button
+                            type="text"
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined />}
+                            onClick={() => {
+                              Modal.confirm({
+                                title: `删除术语「${tm.name}」？`,
+                                okType: "danger",
+                                autoFocusButton: "cancel",
+                                onOk: async () => {
+                                  await deleteGlossaryTerm(tm.id);
+                                  msg.success("已删除术语");
+                                  void loadAll();
+                                },
+                              });
+                            }}
+                          />
+                        </Space>
+                      ) : null}
+                    </div>
 
-                {tm.short_description ? (
-                  <div className="glossary-term-desc">{tm.short_description}</div>
-                ) : null}
-                {tm.long_description ? (
-                  <div className="ui-muted" style={{ marginTop: 6, fontSize: 13 }}>
-                    {tm.long_description}
+                    {tm.short_description ? (
+                      <div className="glossary-term-desc">{tm.short_description}</div>
+                    ) : null}
+                    {tm.long_description ? (
+                      <div className="ui-muted" style={{ marginTop: 6, fontSize: 13 }}>
+                        {tm.long_description}
+                      </div>
+                    ) : null}
+                    {tm.usage_example ? (
+                      <pre className="td-code-box" style={{ marginTop: 8 }}>
+                        {tm.usage_example}
+                      </pre>
+                    ) : null}
+
+                    <div className="glossary-linked-box">
+                      <span className="ui-muted" style={{ fontSize: 12, marginRight: 8 }}>
+                        关联资产 ({tm.linked_count})：
+                      </span>
+                      {tm.linked_assets.length === 0 ? (
+                        <span className="ui-muted" style={{ fontSize: 12 }}>
+                          暂未绑定表
+                        </span>
+                      ) : (
+                        tm.linked_assets.map((asset) => (
+                          <Tag
+                            key={asset.link_id}
+                            closable={canEdit}
+                            onClose={(e) => {
+                              e.preventDefault();
+                              void unlinkTerm(asset.link_id).then(() => {
+                                msg.success("已取消关联");
+                                void loadAll();
+                              });
+                            }}
+                            style={{ cursor: "pointer" }}
+                            onClick={() => navigate(`/tables/${asset.table_id}`)}
+                          >
+                            {asset.database_name}.{asset.entity_name}
+                          </Tag>
+                        ))
+                      )}
+                    </div>
                   </div>
-                ) : null}
-                {tm.usage_example ? (
-                  <pre className="td-code-box" style={{ marginTop: 8 }}>
-                    {tm.usage_example}
-                  </pre>
-                ) : null}
-
-                <div className="glossary-linked-box">
-                  <span className="ui-muted" style={{ fontSize: 12, marginRight: 8 }}>
-                    关联资产 ({tm.linked_count})：
-                  </span>
-                  {tm.linked_assets.length === 0 ? (
-                    <span className="ui-muted" style={{ fontSize: 12 }}>
-                      暂未绑定表
-                    </span>
-                  ) : (
-                    tm.linked_assets.map((asset) => (
-                      <Tag
-                        key={asset.link_id}
-                        closable={canEdit}
-                        onClose={(e) => {
-                          e.preventDefault();
-                          void unlinkTerm(asset.link_id).then(() => {
-                            msg.success("已取消关联");
-                            void loadAll();
-                          });
-                        }}
-                        style={{ cursor: "pointer" }}
-                        onClick={() => navigate(`/tables/${asset.table_id}`)}
-                      >
-                        {asset.database_name}.{asset.entity_name}
-                      </Tag>
-                    ))
-                  )}
-                </div>
-              </div>
-            ))
+                ))
+              )}
+            </Spin>
           )}
         </div>
       </div>

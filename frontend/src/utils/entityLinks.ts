@@ -2,7 +2,7 @@
 
 /**
  * 将实体映射到前端详情路由。
- * column 借助所属 table_id 跳转到表详情；process 跳转血缘页；其余回资产目录。
+ * column 借助所属 table_id 跳转到表详情；process 无独立页面，借助关联表 table_id 跳转表详情血缘模块，缺省回资产目录。
  */
 export function buildEntityPath(
   entityType: string,
@@ -19,7 +19,7 @@ export function buildEntityPath(
     case "glossary_term":
       return `/glossary?term_id=${entityId}`;
     case "process":
-      return "/lineage";
+      return tableId ? `/tables/${tableId}?tab=lineage` : "/catalog";
     default:
       return "/catalog";
   }

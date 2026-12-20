@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Form, Input, Modal, Select } from "antd";
+import { Drawer, Form, Input, Modal, Select, Tag } from "antd";
 import {
   ArrowLeftOutlined,
   BookOutlined,
@@ -9,7 +9,6 @@ import {
   DeleteOutlined,
   EditOutlined,
   EllipsisOutlined,
-  ExportOutlined,
   HistoryOutlined,
   LinkOutlined,
   LockOutlined,
@@ -28,6 +27,7 @@ import {
   deleteColumn,
   deleteTable,
   fetchTableDetail,
+  fetchTables,
   updateColumn,
   updateTable,
 } from "../api/catalog";
@@ -40,7 +40,7 @@ import {
   updateTagAttachment,
 } from "../api/classification";
 import { fetchGlossaryTerms, linkTerm, unlinkTerm } from "../api/glossary";
-import { fetchLineageGraph } from "../api/lineage";
+import { createProcess, deleteEdge, fetchLineageGraph, fetchProcess } from "../api/lineage";
 import {
   AuditLogRead,
   ClassificationRead,
@@ -48,7 +48,10 @@ import {
   EffectiveTagRead,
   GlossaryTermBrief,
   GlossaryTermRead,
+  LineageGraphEdge,
+  LineageGraphNode,
   LineageGraphResponse,
+  LineageProcessRead,
   TableDetailRead,
 } from "../api/types";
 import { toggleFavorite } from "../api/workspace";
@@ -63,7 +66,13 @@ import { TagBadge } from "../components/TagBadge";
 import { useMessageApi } from "../hooks/useMessageApi";
 import { getErrorMessage } from "../utils/error";
 import { EMPTY_TEXT, formatDateTime } from "../utils/format";
-import { AUDIT_ACTION_LABELS, TABLE_TYPE_LABELS, actionTone } from "../utils/metaOptions";
+import {
+  AUDIT_ACTION_LABELS,
+  PROCESS_TYPE_LABELS,
+  TABLE_TYPE_LABELS,
+  actionTone,
+  toLabelOptions,
+} from "../utils/metaOptions";
 
 type DetailTab = "schema" | "lineage" | "tags" | "terms" | "props" | "audit";
 type ColumnFilter = "all" | "pk" | "annotated";
@@ -80,6 +89,14 @@ const DETAIL_TABS: Array<{ key: DetailTab; label: string }> = [
 const TOPBAR_HEIGHT = 56;
 const EMPTY_DDL = "-- 暂无 DDL 快照 --";
 const GOV_TAG_LIMIT = 8;
+const LINEAGE_DIRECTION_OPTIONS: Array<{
+  value: "both" | "upstream" | "downstream";
+  label: string;
+}> = [
+  { value: "both", label: "双向" },
+  { value: "upstream", label: "仅看上游" },
+  { value: "downstream", label: "仅看下游" },
+];
 
 function isDetailTab(value: string | null): value is DetailTab {
   return value !== null && (DETAIL_TAB_KEYS as string[]).includes(value);
@@ -188,6 +205,10 @@ export function TableDetailPage() {
   const [allTags, setAllTags] = useState<ClassificationRead[]>([]);
   const [allTerms, setAllTerms] = useState<GlossaryTermRead[]>([]);
   const [graph, setGraph] = useState<LineageGraphResponse>({ nodes: [], edges: [] });
+  const [lineageDirection, setLineageDirection] = useState<"both" | "upstream" | "downstream">(
+    "both",
+  );
+  const [lineageDepth, setLineageDepth] = useState<number>(3);
   const [audits, setAudits] = useState<AuditLogRead[]>([]);
 
   const [colQuery, setColQuery] = useState("");
@@ -208,12 +229,21 @@ export function TableDetailPage() {
   }>({ type: "table", id: tableId, name: "" });
   const [termModalOpen, setTermModalOpen] = useState(false);
   const [blockTarget, setBlockTarget] = useState<EffectiveTagRead | null>(null);
+  const [lineageModalOpen, setLineageModalOpen] = useState(false);
+  const [lineageMode, setLineageMode] = useState<"upstream" | "downstream">("downstream");
+  const [lineageTableOptions, setLineageTableOptions] = useState<
+    Array<{ value: number; label: string }>
+  >([]);
+  const [processDrawerOpen, setProcessDrawerOpen] = useState(false);
+  const [processDetail, setProcessDetail] = useState<LineageProcessRead | null>(null);
+  const [processLoading, setProcessLoading] = useState(false);
 
   const [tblForm] = Form.useForm();
   const [colForm] = Form.useForm();
   const [tagForm] = Form.useForm();
   const [termForm] = Form.useForm();
   const [blockForm] = Form.useForm();
+  const [lineageForm] = Form.useForm();
 
   const moreRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -221,6 +251,9 @@ export function TableDetailPage() {
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const graphWrapRef = useRef<HTMLDivElement>(null);
   const graphLoadedRef = useRef(false);
+  const tableSearchTimerRef = useRef<number | null>(null);
+  const tableSearchSeqRef = useRef(0);
+  const processSeqRef = useRef(0);
 
   const rawTab = searchParams.get("tab");
   const activeTab: DetailTab = isDetailTab(rawTab) ? rawTab : "schema";
@@ -300,12 +333,54 @@ export function TableDetailPage() {
   const loadLineage = useCallback(async () => {
     if (!tableId) return;
     try {
-      setGraph(await fetchLineageGraph({ table_id: tableId, direction: "both", depth: 3 }));
+      setGraph(
+        await fetchLineageGraph({
+          table_id: tableId,
+          direction: lineageDirection,
+          depth: lineageDepth,
+        }),
+      );
       graphLoadedRef.current = true;
     } catch (err) {
       reportError(err);
     }
-  }, [tableId, reportError]);
+  }, [tableId, lineageDirection, lineageDepth, reportError]);
+
+  // 新增血缘时的表候选：万表库不能一次性拉全量，改为远程搜索（250ms 防抖）并丢弃过期响应。
+  const searchLineageTables = useCallback(async (keyword: string) => {
+    const seq = tableSearchSeqRef.current + 1;
+    tableSearchSeqRef.current = seq;
+    try {
+      const res = await fetchTables({
+        page: 1,
+        page_size: 30,
+        keyword: keyword.trim() || undefined,
+      });
+      if (seq !== tableSearchSeqRef.current) return;
+      setLineageTableOptions(
+        res.items.map((t) => ({ value: t.id, label: `${t.database_name}.${t.name}` })),
+      );
+    } catch {
+      // 搜索失败保留上一次候选项，不打断表单输入
+    }
+  }, []);
+
+  const handleLineageTableSearch = useCallback(
+    (keyword: string) => {
+      if (tableSearchTimerRef.current) window.clearTimeout(tableSearchTimerRef.current);
+      tableSearchTimerRef.current = window.setTimeout(() => {
+        void searchLineageTables(keyword);
+      }, 250);
+    },
+    [searchLineageTables],
+  );
+
+  useEffect(
+    () => () => {
+      if (tableSearchTimerRef.current) window.clearTimeout(tableSearchTimerRef.current);
+    },
+    [],
+  );
 
   const loadAudits = useCallback(async () => {
     if (!tableId) return;
@@ -344,6 +419,11 @@ export function TableDetailPage() {
     setPendingKeys({});
     graphLoadedRef.current = false;
     setGraph({ nodes: [], edges: [] });
+    setLineageDirection("both");
+    setLineageDepth(3);
+    processSeqRef.current += 1;
+    setProcessDrawerOpen(false);
+    setProcessDetail(null);
   }, [tableId]);
 
   // 非法 tab 参数回退到默认模块并清理 URL
@@ -645,6 +725,63 @@ export function TableDetailPage() {
     const ok = await copyTextToClipboard(detail.ddl_sql || EMPTY_DDL);
     if (ok) msg.success("DDL 已复制到剪贴板");
     else msg.error("复制失败，请手动选择代码文本");
+  };
+
+  const openCreateLineage = (mode: "upstream" | "downstream") => {
+    setLineageMode(mode);
+    lineageForm.resetFields();
+    lineageForm.setFieldsValue({ process_type: "sql" });
+    setLineageTableOptions([]);
+    void searchLineageTables("");
+    setLineageModalOpen(true);
+  };
+
+  const handleSelectLineageNode = (node: LineageGraphNode) => {
+    if (node.node_type === "table") {
+      if (node.entity_id !== tableId) navigate(`/tables/${node.entity_id}?tab=lineage`);
+      return;
+    }
+    if (node.node_type !== "process") return;
+    const seq = processSeqRef.current + 1;
+    processSeqRef.current = seq;
+    setProcessDetail(null);
+    setProcessDrawerOpen(true);
+    setProcessLoading(true);
+    void fetchProcess(node.entity_id)
+      .then((proc) => {
+        if (seq === processSeqRef.current) setProcessDetail(proc);
+      })
+      .catch((err) => {
+        if (seq !== processSeqRef.current) return;
+        msg.error(getErrorMessage(err));
+        setProcessDrawerOpen(false);
+      })
+      .finally(() => {
+        if (seq === processSeqRef.current) setProcessLoading(false);
+      });
+  };
+
+  const handleDeleteLineageEdge = (edge: LineageGraphEdge) => {
+    const srcNode = graph.nodes.find((n) => n.id === edge.source);
+    const dstNode = graph.nodes.find((n) => n.id === edge.target);
+    const srcLabel = srcNode?.label || edge.source;
+    const dstLabel = dstNode?.label || edge.target;
+    Modal.confirm({
+      title: "移除该血缘连线？",
+      content: `${srcLabel} → ${dstLabel}，移除后对应血缘任务将不再关联此表，可在表详情的血缘模块重新添加。`,
+      okType: "danger",
+      autoFocusButton: "cancel",
+      onOk: async () => {
+        try {
+          await deleteEdge(edge.edge_id);
+          msg.success("已移除血缘连线");
+          await loadDetail();
+          void loadLineage();
+        } catch (err) {
+          msg.error(getErrorMessage(err));
+        }
+      },
+    });
   };
 
   const handleTabKeyDown = (ev: ReactKeyboardEvent<HTMLButtonElement>, current: DetailTab) => {
@@ -1143,29 +1280,76 @@ export function TableDetailPage() {
           {activeTab === "lineage" ? (
             <>
               <div className="td-toolbar">
-                <p className="td-hint">
-                  以当前表为中心展示上下游 3 层关系；点击节点可跳转对应表详情
-                  <span className="td-hint-mobile">，可左右滑动查看</span>。
-                </p>
-                <button
-                  type="button"
-                  className="td-btn td-btn-sm"
-                  onClick={() => navigate(`/lineage?table_id=${detail.id}`)}
-                >
-                  <ExportOutlined />
-                  <span>在血缘工作台打开</span>
-                </button>
+                <div className="td-toolbar-left">
+                  <Select<"both" | "upstream" | "downstream">
+                    className="td-lineage-select"
+                    value={lineageDirection}
+                    options={LINEAGE_DIRECTION_OPTIONS}
+                    onChange={(v) => setLineageDirection(v)}
+                    aria-label="血缘查看方向"
+                  />
+                  <Select<number>
+                    className="td-lineage-select"
+                    value={lineageDepth}
+                    options={[1, 2, 3, 4, 5].map((d) => ({ value: d, label: `${d} 层深度` }))}
+                    onChange={(v) => setLineageDepth(v)}
+                    aria-label="血缘查看深度"
+                  />
+                  <span className="td-summary-inline">
+                    <span>
+                      节点<b>{graph.nodes.length}</b>
+                    </span>
+                    <span>
+                      连线<b>{graph.edges.length}</b>
+                    </span>
+                  </span>
+                </div>
+                <div className="td-lineage-actions">
+                  {canEdit ? (
+                    <>
+                      <button
+                        type="button"
+                        className="td-btn td-btn-sm"
+                        onClick={() => openCreateLineage("upstream")}
+                      >
+                        <PlusOutlined />
+                        <span>新增上游血缘</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="td-btn td-btn-primary td-btn-sm"
+                        onClick={() => openCreateLineage("downstream")}
+                      >
+                        <PlusOutlined />
+                        <span>新增下游血缘</span>
+                      </button>
+                    </>
+                  ) : null}
+                </div>
               </div>
+              <p className="td-hint td-hint-block">
+                以当前表为中心展示{lineageDepth} 层
+                {lineageDirection === "both"
+                  ? "上下游"
+                  : lineageDirection === "upstream"
+                    ? "上游"
+                    : "下游"}
+                关系；点击表节点可跳转对应表详情，点击任务节点可查看任务详情
+                <span className="td-hint-mobile">，可左右滑动查看</span>。
+              </p>
               <div className="td-graph-wrap" ref={graphWrapRef}>
                 <LineageGraph
                   key={isMobile ? "mobile" : isCompact ? "compact" : "desktop"}
                   graph={graph}
                   height={isMobile ? 340 : 440}
-                  onSelectNode={(n) => {
-                    if (n.node_type === "table" && n.entity_id !== detail.id) {
-                      navigate(`/tables/${n.entity_id}`);
-                    }
-                  }}
+                  canEdit={canEdit}
+                  onDeleteEdge={handleDeleteLineageEdge}
+                  onSelectNode={handleSelectLineageNode}
+                  emptyDescription={
+                    canEdit
+                      ? "可点击上方「新增上游血缘」或「新增下游血缘」建立依赖链路"
+                      : "当前表尚未建立上下游依赖关系"
+                  }
                 />
               </div>
             </>
@@ -1832,6 +2016,192 @@ export function TableDetailPage() {
           />
         </Form.Item>
       </EntityModal>
+
+      {/* 新增血缘任务（上游 / 下游） */}
+      <EntityModal
+        open={lineageModalOpen}
+        title={lineageMode === "upstream" ? "新增上游血缘" : "新增下游血缘"}
+        icon={<PlusOutlined />}
+        tone="purple"
+        form={lineageForm}
+        okText="创建血缘任务"
+        width={640}
+        onCancel={() => setLineageModalOpen(false)}
+        onFinish={async (vals) => {
+          if (!detail) return;
+          const pickIds = (raw: unknown): number[] =>
+            Array.isArray(raw)
+              ? raw
+                  .map((item) => {
+                    if (typeof item === "number") return item;
+                    const value = (item as { value?: unknown } | null)?.value;
+                    return typeof value === "number" ? value : Number(value);
+                  })
+                  .filter((n) => Number.isFinite(n) && n > 0)
+              : [];
+          // 当前表固定为链路的一端：新增上游时它作目标表，新增下游时它作源表
+          const picked = pickIds(
+            lineageMode === "upstream" ? vals.input_table_ids : vals.output_table_ids,
+          );
+          if (picked.length === 0) {
+            msg.warning("请至少选择一张对端表");
+            return;
+          }
+          const inputIds = lineageMode === "upstream" ? picked : [detail.id];
+          const outputIds = lineageMode === "upstream" ? [detail.id] : picked;
+          try {
+            await createProcess({
+              name: String(vals.name).trim(),
+              process_type: vals.process_type,
+              owner: vals.owner?.trim() || undefined,
+              description: vals.description || undefined,
+              sql_text: vals.sql_text || undefined,
+              input_table_ids: inputIds,
+              output_table_ids: outputIds,
+            });
+            msg.success(lineageMode === "upstream" ? "上游血缘已创建" : "下游血缘已创建");
+            setLineageModalOpen(false);
+            await loadDetail();
+            void loadLineage();
+          } catch (err) {
+            msg.error(getErrorMessage(err));
+          }
+        }}
+      >
+        <div className="td-lineage-fixed form-span-full">
+          <span className="ui-section-label">当前表</span>
+          <span className="td-lineage-fixed-name">
+            {detail ? `${detail.database_name}.${detail.name}` : ""}
+          </span>
+          <span className="td-lineage-fixed-role">
+            {lineageMode === "upstream" ? "固定为下游目标表（Output）" : "固定为上游源表（Input）"}
+          </span>
+        </div>
+        <Form.Item
+          name="name"
+          label="任务名称"
+          rules={[{ required: true, whitespace: true, message: "请输入任务名称" }]}
+        >
+          <Input placeholder="例如 spark_dwd_order_detail" maxLength={128} allowClear />
+        </Form.Item>
+        <Form.Item
+          name="process_type"
+          label="任务类型"
+          rules={[{ required: true, message: "请选择任务类型" }]}
+        >
+          <Select options={toLabelOptions(PROCESS_TYPE_LABELS)} />
+        </Form.Item>
+        <Form.Item name="owner" label="负责人">
+          <Input maxLength={64} allowClear />
+        </Form.Item>
+        <Form.Item
+          name={lineageMode === "upstream" ? "input_table_ids" : "output_table_ids"}
+          label={lineageMode === "upstream" ? "上游源表（Input）" : "下游目标表（Output）"}
+          className="form-span-full"
+          rules={[
+            {
+              validator: (_, value) => {
+                if (!value || value.length === 0) {
+                  return Promise.reject(
+                    new Error(
+                      lineageMode === "upstream"
+                        ? "请选择至少一张上游源表"
+                        : "请选择至少一张下游目标表",
+                    ),
+                  );
+                }
+                return Promise.resolve();
+              },
+            },
+          ]}
+        >
+          <Select
+            mode="multiple"
+            labelInValue
+            showSearch
+            filterOption={false}
+            onSearch={handleLineageTableSearch}
+            placeholder={
+              lineageMode === "upstream"
+                ? "输入表名或中文名搜索上游源表"
+                : "输入表名或中文名搜索下游目标表"
+            }
+            options={lineageTableOptions}
+          />
+        </Form.Item>
+        <Form.Item name="description" label="描述说明" className="form-span-full">
+          <Input.TextArea rows={2} maxLength={512} showCount />
+        </Form.Item>
+        <Form.Item name="sql_text" label="转换逻辑 SQL" className="form-span-full">
+          <Input.TextArea rows={4} className="ingestion-ddl-area" />
+        </Form.Item>
+      </EntityModal>
+
+      {/* 血缘任务详情 */}
+      <Drawer
+        title={processDetail?.name || "血缘任务详情"}
+        open={processDrawerOpen}
+        width={520}
+        onClose={() => setProcessDrawerOpen(false)}
+      >
+        {processLoading ? (
+          <PageLoading />
+        ) : processDetail ? (
+          <div className="td-process-detail">
+            <div className="td-process-meta">
+              <Tag className="ui-tone-purple">
+                {PROCESS_TYPE_LABELS[processDetail.process_type] || processDetail.process_type}
+              </Tag>
+              <span className="ui-muted">负责人：{processDetail.owner || EMPTY_TEXT}</span>
+            </div>
+            <p className="td-process-desc">{processDetail.description || "暂无任务说明"}</p>
+            <div>
+              <div className="ui-section-label">上游输入表</div>
+              <div className="td-process-tables">
+                {processDetail.input_table_ids.length === 0
+                  ? EMPTY_TEXT
+                  : processDetail.input_table_ids.map((tid, idx) => (
+                      <button
+                        key={tid}
+                        type="button"
+                        className="td-process-table-chip"
+                        onClick={() => {
+                          setProcessDrawerOpen(false);
+                          navigate(`/tables/${tid}?tab=lineage`);
+                        }}
+                      >
+                        {processDetail.input_table_names[idx] || `#${tid}`}
+                      </button>
+                    ))}
+              </div>
+            </div>
+            <div>
+              <div className="ui-section-label">下游输出表</div>
+              <div className="td-process-tables">
+                {processDetail.output_table_ids.length === 0
+                  ? EMPTY_TEXT
+                  : processDetail.output_table_ids.map((tid, idx) => (
+                      <button
+                        key={tid}
+                        type="button"
+                        className="td-process-table-chip td-process-table-chip-out"
+                        onClick={() => {
+                          setProcessDrawerOpen(false);
+                          navigate(`/tables/${tid}?tab=lineage`);
+                        }}
+                      >
+                        {processDetail.output_table_names[idx] || `#${tid}`}
+                      </button>
+                    ))}
+              </div>
+            </div>
+            <div>
+              <div className="ui-section-label">转换逻辑 SQL</div>
+              <pre className="td-code-box">{processDetail.sql_text || "-- 暂无 SQL --"}</pre>
+            </div>
+          </div>
+        ) : null}
+      </Drawer>
     </div>
   );
 }

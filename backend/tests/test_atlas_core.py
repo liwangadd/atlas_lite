@@ -1503,3 +1503,197 @@ def test_search_only_computes_tags_for_candidate_tables(client):
     assert body["total"] == 2
     tag_facet = {int(b["value"]): b["count"] for b in body["facets"]["classification_id"]}
     assert tag_facet.get(cls_id) == 2, body["facets"]["classification_id"]
+
+
+def test_lineage_graph_queries_are_index_scoped_and_skip_big_columns(client):
+    """血缘图/任务清单不得全量扫 lineage_edge / lineage_process，且不读取 sql_text 大字段。"""
+    from sqlalchemy import event
+
+    from app.db.session import engine
+
+    ah = auth_headers(client, "admin", "admin123")
+    ds_id = client.post(
+        "/api/v1/catalog/data-sources",
+        json={"name": "ds_lineage_q", "source_type": "mysql"},
+        headers=ah,
+    ).json()["id"]
+    db_id = client.post(
+        "/api/v1/catalog/databases",
+        json={"data_source_id": ds_id, "name": "db_lineage_q"},
+        headers=ah,
+    ).json()["id"]
+
+    def create_table(name: str) -> int:
+        r = client.post(
+            "/api/v1/catalog/tables",
+            json={"database_id": db_id, "name": name, "columns": []},
+            headers=ah,
+        )
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    t0, t1, t2 = (create_table(n) for n in ("lq_src", "lq_mid", "lq_dst"))
+    for pname, src, dst in (("etl_lq_1", t0, t1), ("etl_lq_2", t1, t2)):
+        r = client.post(
+            "/api/v1/lineage/processes",
+            json={
+                "name": pname,
+                "process_type": "sql",
+                "sql_text": "select 1",
+                "input_table_ids": [src],
+                "output_table_ids": [dst],
+            },
+            headers=ah,
+        )
+        assert r.status_code == 201, r.text
+
+    # 预热传播快照（快照自身按 TTL 全量重建一次，不属于单次图查询的成本）
+    warm = client.get(
+        f"/api/v1/lineage/graph?table_id={t1}&direction=both&depth=2", headers=ah
+    )
+    assert warm.status_code == 200, warm.text
+
+    captured: list[str] = []
+
+    def _on_exec(conn, cursor, statement, parameters, context, executemany):
+        captured.append(" ".join(statement.split()).lower())
+
+    event.listen(engine, "before_cursor_execute", _on_exec)
+    try:
+        graph = client.get(
+            f"/api/v1/lineage/graph?table_id={t1}&direction=both&depth=2", headers=ah
+        )
+        assert graph.status_code == 200, graph.text
+        center_captured = list(captured)
+        captured.clear()
+        global_graph = client.get("/api/v1/lineage/graph", headers=ah)
+        assert global_graph.status_code == 200, global_graph.text
+        global_captured = list(captured)
+        captured.clear()
+        procs = client.get("/api/v1/lineage/processes", headers=ah)
+        assert procs.status_code == 200, procs.text
+        list_captured = list(captured)
+    finally:
+        event.remove(engine, "before_cursor_execute", _on_exec)
+
+    body = graph.json()
+    node_ids = {n["id"] for n in body["nodes"]}
+    assert {f"table:{t0}", f"table:{t1}", f"table:{t2}"} <= node_ids
+    assert next(n for n in body["nodes"] if n["id"] == f"table:{t1}")["is_center"] is True
+
+    # 1) 中心表子图：每条 lineage_edge 查询都必须按 table_id / process_id 索引范围过滤
+    center_edge_sqls = [s for s in center_captured if " from lineage_edge" in s]
+    assert center_edge_sqls
+    for sql in center_edge_sqls:
+        assert "lineage_edge.table_id in" in sql or "lineage_edge.process_id in" in sql, (
+            f"中心表血缘图查边缺少索引范围条件：{sql}"
+        )
+    # 中心表子图只回查图上任务，不回查 sql_text 大字段
+    center_proc_sqls = [s for s in center_captured if " from lineage_process" in s]
+    assert center_proc_sqls
+    for sql in center_proc_sqls:
+        assert "sql_text" not in sql.split(" from ", 1)[0], f"中心表血缘图读取了大字段：{sql}"
+        assert "lineage_process.id in" in sql, f"血缘图查任务缺少主键范围条件：{sql}"
+
+    # 2) 全局血缘图：边查询必须 join 两端实体过滤已删除记录，且不读取 lineage_process 大字段
+    global_edge_sqls = [s for s in global_captured if " from lineage_edge" in s]
+    assert global_edge_sqls
+    for sql in global_edge_sqls:
+        assert "join lineage_process" in sql and "join table_meta" in sql, (
+            f"全局血缘图查边缺少实体过滤：{sql}"
+        )
+    global_proc_sqls = [s for s in global_captured if " from lineage_process" in s]
+    for sql in global_proc_sqls:
+        assert "sql_text" not in sql.split(" from ", 1)[0], f"全局血缘图读取了大字段：{sql}"
+
+    # 3) 任务清单：Core 列投影（显式列名），连线按表范围过滤后只取 3 列
+    list_edge_sqls = [s for s in list_captured if " from lineage_edge" in s]
+    assert list_edge_sqls
+    for sql in list_edge_sqls:
+        assert "lineage_edge.created_at" not in sql, f"任务清单仍加载 ORM 实体列：{sql}"
+        assert "lineage_edge.process_id, lineage_edge.direction, lineage_edge.table_id" in sql, sql
+    list_proc_sqls = [s for s in list_captured if " from lineage_process" in s]
+    assert list_proc_sqls
+    assert any("order by lineage_process.id asc" in s for s in list_proc_sqls)
+
+
+def test_classification_assets_pagination(client):
+    """分类标签资产列表走后端分页，total 只计软删过滤后的可见资产。"""
+    ah = auth_headers(client, "admin", "admin123")
+
+    ds_id = client.post(
+        "/api/v1/catalog/data-sources",
+        json={"name": "ds_cls_page", "source_type": "mysql"},
+        headers=ah,
+    ).json()["id"]
+    db_id = client.post(
+        "/api/v1/catalog/databases",
+        json={"data_source_id": ds_id, "name": "db_cls_page"},
+        headers=ah,
+    ).json()["id"]
+    table_ids = [
+        client.post(
+            "/api/v1/catalog/tables",
+            json={
+                "database_id": db_id,
+                "name": f"t_cls_page_{i}",
+                "columns": [{"name": f"col_{i}", "data_type": "varchar(32)"}],
+            },
+            headers=ah,
+        ).json()["id"]
+        for i in range(3)
+    ]
+    cls_id = client.post(
+        "/api/v1/classifications",
+        json={"name": "CLS_PAGE_TAG", "color": "blue"},
+        headers=ah,
+    ).json()["id"]
+    for tid in table_ids:
+        assert (
+            client.post(
+                "/api/v1/classifications/attach",
+                json={"entity_type": "table", "entity_id": tid, "classification_id": cls_id},
+                headers=ah,
+            ).status_code
+            == 201
+        )
+
+    url = f"/api/v1/classifications/{cls_id}/assets"
+    first = client.get(url, params={"page": 1, "page_size": 2}, headers=ah)
+    assert first.status_code == 200
+    body = first.json()
+    assert body["total"] == 3 and body["page"] == 1 and body["page_size"] == 2
+    assert len(body["items"]) == 2
+
+    second = client.get(url, params={"page": 2, "page_size": 2}, headers=ah).json()
+    assert len(second["items"]) == 1
+    assert {i["entity_id"] for i in body["items"]}.isdisjoint(
+        {i["entity_id"] for i in second["items"]}
+    )
+
+    # 越界页返回空列表，但总数不变
+    beyond = client.get(url, params={"page": 9, "page_size": 2}, headers=ah).json()
+    assert beyond["items"] == [] and beyond["total"] == 3
+
+    # 默认分页参数与非法参数
+    default = client.get(url, headers=ah).json()
+    assert default["page"] == 1 and default["page_size"] == 20 and default["total"] == 3
+    assert client.get(url, params={"page": 0}, headers=ah).status_code == 422
+    assert client.get(url, params={"page_size": 201}, headers=ah).status_code == 422
+
+    # 字段直接挂载也算一项；软删表后其表级与字段级挂载都不再计入
+    col = client.get(f"/api/v1/catalog/tables/{table_ids[0]}", headers=ah).json()["columns"][0]
+    assert (
+        client.post(
+            "/api/v1/classifications/attach",
+            json={"entity_type": "column", "entity_id": col["id"], "classification_id": cls_id},
+            headers=ah,
+        ).status_code
+        == 201
+    )
+    assert client.get(url, headers=ah).json()["total"] == 4
+
+    assert client.delete(f"/api/v1/catalog/tables/{table_ids[0]}", headers=ah).status_code == 204
+    after = client.get(url, params={"page_size": 10}, headers=ah).json()
+    assert after["total"] == 2
+    assert all(i["table_id"] != table_ids[0] for i in after["items"])

@@ -9,6 +9,7 @@ import { QuickSearchItem } from "../api/types";
 import { useCommandPalette } from "../app/commandPaletteValue";
 import { EntityTypeIcon } from "./EntityTypeIcon";
 import { SearchScopeChips } from "./SearchScopeChips";
+import { SPIN_SIZE } from "../utils/loading";
 import { ENTITY_TYPE_LABELS } from "../utils/metaOptions";
 import { completeScopeKeyword, getSearchScope, parseSearchInput } from "../utils/searchScope";
 
@@ -194,7 +195,7 @@ export function CommandPalette() {
             <div></div>
           ) : loading ? (
             <div style={{ textAlign: "center", padding: 32 }}>
-              <Spin />
+              <Spin size={SPIN_SIZE} />
             </div>
           ) : items.length === 0 ? (
             <div className="page-empty-box" style={{ padding: 28 }}>

@@ -27,3 +27,6 @@ logs/
 .DS_Store
 .vscode/
 .idea/
+
+# 离线安装包输出
+offline-release/

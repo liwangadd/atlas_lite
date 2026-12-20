@@ -364,6 +364,7 @@ export interface FavoriteRead {
   entity_name: string;
   subtitle: string;
   note?: string | null;
+  table_id?: number | null;
   created_at: string;
 }
 

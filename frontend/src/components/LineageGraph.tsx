@@ -22,6 +22,8 @@ interface LineageGraphProps {
   initialLayoutDirection?: LayoutDirection;
   canEdit?: boolean;
   onDeleteEdge?: (edge: LineageGraphEdge) => void;
+  /** 空态说明文案；默认提示建立上下游依赖链路。 */
+  emptyDescription?: string;
 }
 
 interface PositionedNode extends LineageGraphNode {
@@ -62,6 +64,10 @@ const MINIMAP_W = 168;
 const MINIMAP_H = 104;
 const MINIMAP_PAD = 8;
 const EMPTY_OFFSETS: Record<string, { dx: number; dy: number }> = {};
+const LARGE_GRAPH_NODE_THRESHOLD = 600;
+const LARGE_GRAPH_MARGIN = 40;
+const LARGE_GRAPH_LAYER_GAP = 72;
+const LARGE_GRAPH_NODE_GAP = 24;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -125,6 +131,152 @@ function buildEdgePath(
   return { d, midX, midY };
 }
 
+/**
+ * 大图（>600 节点）的快路径分层布局：按拓扑序做最长路径分层，同层按前驱重心排序后堆叠。
+ * 复杂度约 O(V+E)，4382 节点全图在毫秒级完成；小图（中心表视图）仍走 dagre 精细布局。
+ */
+function computeLayeredLayout(
+  graph: LineageGraphResponse,
+  direction: LayoutDirection,
+): PositionedNode[] {
+  const nodeIds: string[] = [];
+  const nodeById = new Map<string, LineageGraphNode>();
+  for (const n of graph.nodes) {
+    nodeIds.push(n.id);
+    nodeById.set(n.id, n);
+  }
+  nodeIds.sort();
+
+  const succs = new Map<string, string[]>();
+  const preds = new Map<string, string[]>();
+  const indeg = new Map<string, number>();
+  for (const id of nodeIds) {
+    succs.set(id, []);
+    preds.set(id, []);
+    indeg.set(id, 0);
+  }
+  for (const e of graph.edges) {
+    if (!nodeById.has(e.source) || !nodeById.has(e.target) || e.source === e.target) continue;
+    const out = succs.get(e.source);
+    if (!out || out.indexOf(e.target) >= 0) continue;
+    out.push(e.target);
+    preds.get(e.target)?.push(e.source);
+    indeg.set(e.target, (indeg.get(e.target) || 0) + 1);
+  }
+
+  // Kahn 拓扑序，最长路径分层
+  const layer = new Map<string, number>();
+  for (const id of nodeIds) layer.set(id, 0);
+  const queue: string[] = [];
+  for (const id of nodeIds) {
+    if ((indeg.get(id) || 0) === 0) queue.push(id);
+  }
+  let head = 0;
+  const processed = new Set<string>();
+  let maxLayer = 0;
+  while (head < queue.length) {
+    const cur = queue[head];
+    head += 1;
+    processed.add(cur);
+    const curLayer = layer.get(cur) || 0;
+    if (curLayer > maxLayer) maxLayer = curLayer;
+    for (const nxt of succs.get(cur) || []) {
+      if ((layer.get(nxt) || 0) < curLayer + 1) layer.set(nxt, curLayer + 1);
+      const remain = (indeg.get(nxt) || 0) - 1;
+      indeg.set(nxt, remain);
+      if (remain === 0) queue.push(nxt);
+    }
+  }
+  // 环上的节点（异常数据）统一追加到最后一层，保证图上不丢节点
+  for (const id of nodeIds) {
+    if (!processed.has(id)) layer.set(id, maxLayer + 1);
+  }
+
+  const byLayer = new Map<number, string[]>();
+  for (const id of nodeIds) {
+    const lv = layer.get(id) || 0;
+    const bucket = byLayer.get(lv);
+    if (bucket) bucket.push(id);
+    else byLayer.set(lv, [id]);
+  }
+  const layerKeys = Array.from(byLayer.keys()).sort((a, b) => a - b);
+
+  // 同层按前驱重心排序，减少连线交叉；同位置按 id 保持稳定。
+  // 先算好每个节点的重心再排序，避免比较器内重复遍历前驱。
+  let prevOrder = new Map<string, number>();
+  for (const lv of layerKeys) {
+    const members = byLayer.get(lv) || [];
+    const bary = new Map<string, number>();
+    for (const id of members) bary.set(id, barycenter(id, preds, prevOrder));
+    members.sort((a, b) => {
+      const av = bary.get(a) || 0;
+      const bv = bary.get(b) || 0;
+      if (av !== bv) return av - bv;
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+    byLayer.set(lv, members);
+    const order = new Map<string, number>();
+    members.forEach((id, idx) => order.set(id, idx));
+    prevOrder = order;
+  }
+
+  const isTB = direction === "TB";
+  let mainCursor = LARGE_GRAPH_MARGIN;
+  const nodes: PositionedNode[] = [];
+  for (const lv of layerKeys) {
+    const members = byLayer.get(lv) || [];
+    let layerMain = 0;
+    let crossTotal = 0;
+    for (const id of members) {
+      const n = nodeById.get(id);
+      if (!n) continue;
+      const isProc = n.node_type === "process";
+      const w = isProc ? PROC_W : TABLE_W;
+      const h = isProc ? PROC_H : TABLE_H;
+      layerMain = Math.max(layerMain, isTB ? h : w);
+      crossTotal += (isTB ? w : h) + LARGE_GRAPH_NODE_GAP;
+    }
+    if (members.length > 0) crossTotal -= LARGE_GRAPH_NODE_GAP;
+    let crossCursor = -crossTotal / 2;
+    for (const id of members) {
+      const n = nodeById.get(id);
+      if (!n) continue;
+      const isProc = n.node_type === "process";
+      const w = isProc ? PROC_W : TABLE_W;
+      const h = isProc ? PROC_H : TABLE_H;
+      nodes.push({
+        ...n,
+        x: round2(isTB ? crossCursor : mainCursor),
+        y: round2(isTB ? mainCursor : crossCursor),
+        width: w,
+        height: h,
+      });
+      crossCursor += (isTB ? w : h) + LARGE_GRAPH_NODE_GAP;
+    }
+    mainCursor += layerMain + LARGE_GRAPH_LAYER_GAP;
+  }
+  return nodes;
+}
+
+function barycenter(
+  id: string,
+  preds: Map<string, string[]>,
+  prevOrder: Map<string, number>,
+): number {
+  const ps = preds.get(id) || [];
+  if (ps.length === 0) return 0;
+  let sum = 0;
+  let count = 0;
+  for (const p of ps) {
+    const idx = prevOrder.get(p);
+    if (idx !== undefined) {
+      sum += idx;
+      count += 1;
+    }
+  }
+  return count === 0 ? 0 : sum / count;
+}
+
 export function LineageGraph({
   graph,
   onSelectNode,
@@ -132,6 +284,7 @@ export function LineageGraph({
   initialLayoutDirection = "LR",
   canEdit = false,
   onDeleteEdge,
+  emptyDescription = "可点击「新增上游血缘」或「新增下游血缘」建立上下游依赖链路",
 }: LineageGraphProps) {
   const arrowId = `atlas-arrow-${useId().replace(/:/g, "")}`;
   const hasNodes = graph.nodes.length > 0;
@@ -159,8 +312,12 @@ export function LineageGraph({
   }, [initialLayoutDirection]);
 
   // dagre 自动分层布局（节点位置）；边路径按节点实际位置另行计算，便于节点拖拽后跟随。
+  // 大图（全量血缘）改用 O(V+E) 分层布局：dagre 在 4000+ 节点时单次 layout 需 10~36s。
   const layout = useMemo(() => {
     if (!graph.nodes.length) return { nodes: [] as PositionedNode[] };
+    if (graph.nodes.length >= LARGE_GRAPH_NODE_THRESHOLD) {
+      return { nodes: computeLayeredLayout(graph, layoutDirection) };
+    }
     const g = new dagre.graphlib.Graph({ multigraph: true });
     g.setGraph({
       rankdir: layoutDirection,
@@ -529,10 +686,7 @@ export function LineageGraph({
   if (!hasNodes) {
     return (
       <div className="lineage-graph-shell">
-        <PageEmpty
-          title="暂无血缘关系"
-          description="可点击右上角「新增血缘任务」建立上下游依赖链路"
-        />
+        <PageEmpty title="暂无血缘关系" description={emptyDescription} />
       </div>
     );
   }

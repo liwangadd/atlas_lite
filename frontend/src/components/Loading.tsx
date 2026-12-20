@@ -1,4 +1,5 @@
 import { Spin } from "antd";
+import { SPIN_SIZE } from "../utils/loading";
 
 interface PageLoadingProps {
   tip?: string;
@@ -7,7 +8,7 @@ interface PageLoadingProps {
 export function PageLoading({ tip = "加载中..." }: PageLoadingProps) {
   return (
     <div className="page-loading-box">
-      <Spin size="large" tip={tip} />
+      <Spin size={SPIN_SIZE} tip={tip} />
     </div>
   );
 }

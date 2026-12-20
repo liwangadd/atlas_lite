@@ -84,3 +84,17 @@ summary: 按症状检索；新增条目须含「症状 → 根因 → 正确做�
 - **根因**：`services/workspace/_service.py` 的 `_resolve_favorites` 每次调用都用 `select(TableMeta)`（以及 DataSource / DatabaseMeta / Classification / GlossaryTerm / LineageProcess）无条件全表加载成 ORM 对象再建 map；`list_favorites` 即使只要当前页 8 条、只用到 `id / name / database_id` 三列，也要把 10,018 张表的 17 列（含 `ddl_sql`、`custom_attributes` JSON）全部取回并实例化，单这一步占接口耗时 ~90%。前端开发态 `<React.StrictMode>` 双发请求且只用 `cancelled` 标记丢弃响应、不 abort，放大了等待时间。
 - **正确做法**：① `_resolve_favorites` 先按收藏行收集 `entity_type → set(entity_id)`，再对每类实体只做 `select(Model.id, Model.name, ...).where(Model.id.in_(ids))` 的定向查询（表再按需补 `database_id`、库按需补 `data_source_id`），只取元组不做 ORM 实例化；未命中时保持原兜底文案（`#id` / `entity_type`）；② `add_favorite` 复用同一函数自动受益；③ 前端页面级列表请求改 `AbortController`，条件变化时 abort 在途请求（`fetchFavorites` 透传 `signal`），并在 cleanup 中 abort。
 - **可执行确认点**：`backend/tests/test_atlas_core.py::test_favorites_list_does_not_scan_full_entity_tables`（监听 `before_cursor_execute`，断言六张实体表查询都带主键 `IN`/`=` 范围条件）；`cd backend && ../.venv/bin/python -m pytest tests -q` 全绿；万表库实测接口 0.5~0.9s → 约 13~34ms，`list_favorites` 进程内 400ms → 7~9ms。
+
+## 血缘图/任务清单全量加载 ORM 导致中心表查询被全库数据拖慢
+
+- **症状**：万表库写入千级血缘任务后，`GET /api/v1/lineage/graph?table_id=...&depth=3`（仅 6 个节点）耗时从 ~35ms 涨到 560~650ms，`GET /api/v1/lineage/processes` 耗时 750~1000ms、返回 1MB+；并发 10 时全局图 p50 约 8s。增加血缘数据本身不应影响单表邻域的查询延迟。
+- **根因**：`services/lineage/_service.py` 的 `get_lineage_graph` 每次都用 `select(LineageEdge)` / `select(LineageProcess)` 全量加载 3660 条边与 1360 个任务（包含 `sql_text`、`description`、`custom_attributes` 大字段）成 ORM 对象，再在 Python 里裁剪中心表的邻域；`list_processes` 同样全量加载边与任务，并逐行实例化。`build_propagation_snapshot` 也把 `lineage_edge` 整表实例化为 ORM 行。
+- **正确做法**：① 中心表子图按 `lineage_edge.table_id IN / process_id IN` 逐层索引查询（`_collect_center_subgraph`），只加载图上任务且只投影 `id / name / process_type / owner`；② 全局图使用 join `lineage_process` + `table_meta` 的 Core 边查询（`_valid_edge_query`）过滤软删；③ `list_processes` 使用 Core 列投影，连线只取 `process_id / direction / table_id` 并 join `table_meta`；④ 传播快照的边查询只投影 3 列，不再实例化 ORM；⑤ 有效标签只对 `candidate_tagged_table_ids(snap)` 候选表求值。
+- **可执行确认点**：`backend/tests/test_atlas_core.py::test_lineage_graph_queries_are_index_scoped_and_skip_big_columns`（监听 `before_cursor_execute`，断言中心表图每条 `lineage_edge` 查询都带 `table_id in` / `process_id in`、全局图 join 两端实体、所有血缘图查询的 `lineage_process` 投影不含 `sql_text`、任务清单连线只投影 3 列）。实测 3638 条边 / 1350 个任务下：中心表图 438ms → 约 50ms，全局图 870ms → 约 400ms，任务清单 485ms → 约 330ms。
+
+## 血缘大图用 dagre 布局导致 4382 节点首屏卡顿 13 秒
+
+- **症状**：生成 1350 个血缘任务后打开「数据血缘」全局页，页面卡在加载态约 22s 才渲染出图；profile 显示 `dagre.layout` 单次耗时约 13.3s（4382 节点 / 3660 条边）。
+- **根因**：`components/LineageGraph.tsx` 对所有图无条件走 `dagre` 分层布局，dagre 的交叉最小化是较重算法，节点数上万级时超线性增长；而万级全量血缘图只需要「能看清分层方向」，不需要精细的最小交叉优化。
+- **正确做法**：在 `LineageGraph.tsx` 里按节点数分流：`>= 600` 节点走 O(V+E) 的 `computeLayeredLayout`（Kahn 拓扑序 + 最长路径分层 + 同层前驱重心排序，异常有环数据统一放到最后一层防止丢节点），小图（表详情中心表视图）仍走 dagre 精细布局；全局血缘工作台已下线，表详情页只展示当前表的上下游邻域。
+- **可执行确认点**：`grep -n "LARGE_GRAPH_NODE_THRESHOLD\|computeLayeredLayout" frontend/src/components/LineageGraph.tsx`；无头 Chrome 直接渲染 `LineageGraph` 4382 节点全量图，首屏 < 5s（实测约 3.1s，原 23s；该大图路径仍由 `LineageGraph` 保留以支持任意超大子图）。

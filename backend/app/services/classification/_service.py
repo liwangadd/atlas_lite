@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError, ValidationError, commit_or_conflict, flush_or_conflict
+from app.core.pagination import PaginationPage
 from app.models.classification import BlockedPropagation, Classification, EntityClassification
 from app.models.table_meta import ColumnMeta, TableMeta
 from app.schemas.classification import (
@@ -341,7 +342,9 @@ def get_entity_tags(db: Session, entity_type: str, entity_id: int) -> List[Effec
     return []
 
 
-def list_assets_by_classification(db: Session, cls_id: int) -> List[TaggedAssetItem]:
+def list_assets_by_classification(
+    db: Session, cls_id: int, page: int = 1, page_size: int = 20
+) -> PaginationPage[TaggedAssetItem]:
     _ensure_classification(db, cls_id)
     atts = (
         db.execute(
@@ -351,7 +354,7 @@ def list_assets_by_classification(db: Session, cls_id: int) -> List[TaggedAssetI
         .all()
     )
     if not atts:
-        return []
+        return PaginationPage(items=[], total=0, page=page, page_size=page_size)
     # 只按挂载记录涉及的 ID 集合回查实体，避免全表加载 18 万字段
     lookup = lookup_assets(
         db,
@@ -411,4 +414,12 @@ def list_assets_by_classification(db: Session, cls_id: int) -> List[TaggedAssetI
                     attributes_json=att.attributes_json,
                 )
             )
-    return items
+    # 软删实体会在上面的装配中跳过，故按有效结果计数后再切片，保证 total 与可见资产一致。
+    total = len(items)
+    start = (page - 1) * page_size
+    return PaginationPage(
+        items=items[start : start + page_size],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )

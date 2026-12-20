@@ -194,16 +194,19 @@ def _build_propagation_snapshot_uncached(
         pid: pname
         for pid, pname in db.execute(select(LineageProcess.id, LineageProcess.name)).all()
     }
-    edges = db.execute(select(LineageEdge)).scalars().all()
+    # 血缘边只投影 3 列：万级血缘边场景下逐行实例化 LineageEdge ORM 对象慢 2~3 倍。
+    edge_rows = db.execute(
+        select(LineageEdge.process_id, LineageEdge.table_id, LineageEdge.direction)
+    ).all()
     inputs_by_proc: Dict[int, List[int]] = {}
     outputs_by_proc: Dict[int, List[int]] = {}
-    for e in edges:
-        if e.process_id not in proc_names or e.table_id not in table_names:
+    for process_id, table_id, direction in edge_rows:
+        if process_id not in proc_names or table_id not in table_names:
             continue
-        if e.direction == "input":
-            inputs_by_proc.setdefault(e.process_id, []).append(e.table_id)
-        elif e.direction == "output":
-            outputs_by_proc.setdefault(e.process_id, []).append(e.table_id)
+        if direction == "input":
+            inputs_by_proc.setdefault(process_id, []).append(table_id)
+        elif direction == "output":
+            outputs_by_proc.setdefault(process_id, []).append(table_id)
 
     downstream_adj: Dict[int, List[Tuple[int, str, int]]] = {}
     for proc_id, in_tables in inputs_by_proc.items():

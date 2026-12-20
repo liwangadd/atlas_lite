@@ -1,5 +1,5 @@
 import { del, get, post, put } from "./requestFactory";
-import { ClassificationRead, TaggedAssetItem } from "./types";
+import { ClassificationRead, PaginationPage, TaggedAssetItem } from "./types";
 
 export function fetchClassifications(): Promise<ClassificationRead[]> {
   return get<ClassificationRead[]>("/classifications");
@@ -25,8 +25,11 @@ export function deleteClassification(id: number): Promise<void> {
   return del(`/classifications/${id}`);
 }
 
-export function fetchClassificationAssets(id: number): Promise<TaggedAssetItem[]> {
-  return get<TaggedAssetItem[]>(`/classifications/${id}/assets`);
+export function fetchClassificationAssets(
+  id: number,
+  params?: { page?: number; page_size?: number },
+): Promise<PaginationPage<TaggedAssetItem>> {
+  return get<PaginationPage<TaggedAssetItem>>(`/classifications/${id}/assets`, { params });
 }
 
 export function attachTag(payload: {

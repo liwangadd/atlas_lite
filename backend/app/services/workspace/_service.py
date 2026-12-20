@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Set, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError, commit_or_conflict
 from app.models.classification import Classification
 from app.models.datasource import DatabaseMeta, DataSource
 from app.models.glossary import GlossaryTerm
-from app.models.lineage import LineageProcess
+from app.models.lineage import LineageEdge, LineageProcess
 from app.models.table_meta import TableMeta
 from app.models.user_pref import FavoriteAsset, SavedSearch
 from app.schemas.user_pref import FavoriteCreate, FavoriteRead, SavedSearchCreate, SavedSearchRead
@@ -68,12 +68,22 @@ def _resolve_favorites(db: Session, rows: List[FavoriteAsset]) -> List[FavoriteR
             term_map[gid] = gname
 
     proc_ids = ids_by_type.get("process", set())
-    proc_map: Dict[int, str] = {}
+    proc_map: Dict[int, Tuple[str, Optional[int]]] = {}
     if proc_ids:
-        for pid, pname in db.execute(
-            select(LineageProcess.id, LineageProcess.name).where(LineageProcess.id.in_(proc_ids))
+        # 血缘任务没有独立页面：附带其关联的首张表，前端据此跳转该表详情血缘模块
+        first_table_id = (
+            select(func.min(LineageEdge.table_id))
+            .where(LineageEdge.process_id == LineageProcess.id)
+            .correlate(LineageProcess)
+            .scalar_subquery()
+            .label("table_id")
+        )
+        for pid, pname, proc_table_id in db.execute(
+            select(LineageProcess.id, LineageProcess.name, first_table_id).where(
+                LineageProcess.id.in_(proc_ids)
+            )
         ).all():
-            proc_map[pid] = pname
+            proc_map[pid] = (pname, proc_table_id)
 
     out: List[FavoriteRead] = []
     for r in rows:
@@ -96,8 +106,11 @@ def _resolve_favorites(db: Session, rows: List[FavoriteAsset]) -> List[FavoriteR
         elif r.entity_type == "glossary_term" and r.entity_id in term_map:
             name = term_map[r.entity_id]
             subtitle = "业务术语"
+        table_id: Optional[int] = None
+        if r.entity_type == "table" and r.entity_id in t_map:
+            table_id = r.entity_id
         elif r.entity_type == "process" and r.entity_id in proc_map:
-            name = proc_map[r.entity_id]
+            name, table_id = proc_map[r.entity_id]
             subtitle = "血缘任务"
         out.append(
             FavoriteRead(
@@ -108,6 +121,7 @@ def _resolve_favorites(db: Session, rows: List[FavoriteAsset]) -> List[FavoriteR
                 entity_name=name,
                 subtitle=subtitle,
                 note=r.note,
+                table_id=table_id,
                 created_at=r.created_at,
             )
         )

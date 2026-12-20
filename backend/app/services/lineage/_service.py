@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections import deque
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 from sqlalchemy import select
@@ -23,6 +22,7 @@ from app.services._versioning import claim_version, mark_soft_deleted
 from app.services.audit import compute_diff, record_audit
 from app.services.classification import (
     build_propagation_snapshot,
+    candidate_tagged_table_ids,
     get_effective_tags_for_table,
 )
 
@@ -109,43 +109,61 @@ def _format_table_label(t: _TableBrief, dbs: Dict[int, _DatabaseBrief]) -> str:
 
 
 def list_processes(db: Session, *, keyword: Optional[str] = None) -> List[LineageProcessRead]:
-    stmt = select(LineageProcess)
+    # 用 Core 列投影取代全量 ORM 实体：任务清单只读展示字段，避免逐行实例化 1360 个 LineageProcess。
+    stmt = select(
+        LineageProcess.id,
+        LineageProcess.name,
+        LineageProcess.process_type,
+        LineageProcess.owner,
+        LineageProcess.description,
+        LineageProcess.sql_text,
+        LineageProcess.custom_attributes,
+        LineageProcess.version,
+        LineageProcess.created_at,
+        LineageProcess.updated_at,
+    )
     if keyword and keyword.strip():
         pat = f"%{keyword.strip()}%"
         stmt = stmt.where(
             LineageProcess.name.ilike(pat) | LineageProcess.description.ilike(pat)
         )
-    procs = db.execute(stmt.order_by(LineageProcess.id.asc())).scalars().all()
-    edges = db.execute(select(LineageEdge)).scalars().all()
-    tables, dbs, _ = _qualified_table_maps(db, {e.table_id for e in edges})
+    proc_rows = db.execute(stmt.order_by(LineageProcess.id.asc())).all()
+
+    # 连线只投影 3 列并 join table_meta（自动追加 is_deleted 条件），跳过已删除表上的残边。
+    edge_rows = db.execute(
+        select(LineageEdge.process_id, LineageEdge.direction, LineageEdge.table_id)
+        .join(TableMeta, TableMeta.id == LineageEdge.table_id)
+        .order_by(LineageEdge.id.asc())
+    ).all()
+    tables, dbs, _ = _qualified_table_maps(db, {row[2] for row in edge_rows})
     in_map: Dict[int, List[int]] = {}
     out_map: Dict[int, List[int]] = {}
-    for e in edges:
-        if e.table_id not in tables:
+    for process_id, edge_direction, table_id in edge_rows:
+        if table_id not in tables:
             continue
-        if e.direction == "input":
-            in_map.setdefault(e.process_id, []).append(e.table_id)
+        if edge_direction == "input":
+            in_map.setdefault(process_id, []).append(table_id)
         else:
-            out_map.setdefault(e.process_id, []).append(e.table_id)
+            out_map.setdefault(process_id, []).append(table_id)
 
     return [
         LineageProcessRead(
-            id=p.id,
-            name=p.name,
-            process_type=p.process_type,
-            owner=p.owner,
-            description=p.description,
-            sql_text=p.sql_text,
-            custom_attributes=p.custom_attributes,
-            input_table_ids=in_map.get(p.id, []),
-            output_table_ids=out_map.get(p.id, []),
-            input_table_names=[_format_table_label(tables[tid], dbs) for tid in in_map.get(p.id, [])],
-            output_table_names=[_format_table_label(tables[tid], dbs) for tid in out_map.get(p.id, [])],
-            version=p.version,
-            created_at=p.created_at,
-            updated_at=p.updated_at,
+            id=row[0],
+            name=row[1],
+            process_type=row[2],
+            owner=row[3],
+            description=row[4],
+            sql_text=row[5],
+            custom_attributes=row[6],
+            input_table_ids=in_map.get(row[0], []),
+            output_table_ids=out_map.get(row[0], []),
+            input_table_names=[_format_table_label(tables[tid], dbs) for tid in in_map.get(row[0], [])],
+            output_table_names=[_format_table_label(tables[tid], dbs) for tid in out_map.get(row[0], [])],
+            version=row[7],
+            created_at=row[8],
+            updated_at=row[9],
         )
-        for p in procs
+        for row in proc_rows
     ]
 
 
@@ -312,6 +330,123 @@ def delete_edge(db: Session, edge_id: int) -> None:
     db.commit()
 
 
+class _ProcessBrief(NamedTuple):
+    id: int
+    name: str
+    process_type: str
+    owner: Optional[str]
+
+
+_EDGE_COLUMNS = (
+    LineageEdge.id,
+    LineageEdge.process_id,
+    LineageEdge.table_id,
+    LineageEdge.direction,
+)
+
+
+def _valid_edge_query():
+    """有效血缘边查询：join 两端实体，自动排除已删除的表/任务（及残边）。"""
+    return (
+        select(*_EDGE_COLUMNS)
+        .join(LineageProcess, LineageProcess.id == LineageEdge.process_id)
+        .join(TableMeta, TableMeta.id == LineageEdge.table_id)
+        .where(
+            LineageProcess.is_deleted.is_(False),
+            TableMeta.is_deleted.is_(False),
+        )
+    )
+
+
+def _load_process_briefs(db: Session, process_ids: Set[int]) -> Dict[int, _ProcessBrief]:
+    if not process_ids:
+        return {}
+    return {
+        row[0]: _ProcessBrief(row[0], row[1], row[2], row[3])
+        for row in db.execute(
+            select(
+                LineageProcess.id,
+                LineageProcess.name,
+                LineageProcess.process_type,
+                LineageProcess.owner,
+            ).where(LineageProcess.id.in_(process_ids))
+        ).all()
+    }
+
+
+def _collect_center_subgraph(
+    db: Session,
+    center_table_id: int,
+    *,
+    downward: bool,
+    max_steps: int,
+) -> Tuple[Set[str], Dict[int, Tuple[int, int, int, str]]]:
+    """沿二分图逐层展开中心表的 N 层血缘子图。
+
+    每层只按 ``lineage_edge.table_id`` / ``lineage_edge.process_id`` 索引批量查当前前沿的边，
+    不再把全库 3660 条边与 1360 个任务整体读入内存后再过滤。
+    """
+    included_nodes: Set[str] = {f"table:{center_table_id}"}
+    edge_rows: Dict[int, Tuple[int, int, int, str]] = {}
+
+    def _expand_tables(table_ids: Set[int]) -> Set[int]:
+        # 下游：table -> process 是 input 边；上游：table <- process 是 output 边
+        if not table_ids:
+            return set()
+        rows = db.execute(
+            _valid_edge_query().where(
+                LineageEdge.table_id.in_(table_ids),
+                LineageEdge.direction == ("input" if downward else "output"),
+            )
+        ).all()
+        process_ids: Set[int] = set()
+        for row in rows:
+            edge_rows[row[0]] = row
+            included_nodes.add(f"process:{row[1]}")
+            process_ids.add(row[1])
+        return process_ids
+
+    def _expand_processes(process_ids: Set[int]) -> Set[int]:
+        # 下游：process -> table 是 output 边；上游：process <- table 是 input 边
+        if not process_ids:
+            return set()
+        rows = db.execute(
+            _valid_edge_query().where(
+                LineageEdge.process_id.in_(process_ids),
+                LineageEdge.direction == ("output" if downward else "input"),
+            )
+        ).all()
+        table_ids: Set[int] = set()
+        for row in rows:
+            edge_rows[row[0]] = row
+            included_nodes.add(f"table:{row[2]}")
+            table_ids.add(row[2])
+        return table_ids
+
+    visited: Set[str] = {f"table:{center_table_id}"}
+    frontier_tables: Set[int] = {center_table_id}
+    frontier_processes: Set[int] = set()
+    for _step in range(max_steps):
+        # 表/任务二分图：表前沿只通向任务，任务前沿只通向表，每层只需一次索引查询
+        reached_processes = _expand_tables(frontier_tables)
+        reached_tables = _expand_processes(frontier_processes)
+        frontier_tables = set()
+        frontier_processes = set()
+        for pid in reached_processes:
+            nid = f"process:{pid}"
+            if nid not in visited:
+                visited.add(nid)
+                frontier_processes.add(pid)
+        for tid in reached_tables:
+            nid = f"table:{tid}"
+            if nid not in visited:
+                visited.add(nid)
+                frontier_tables.add(tid)
+        if not frontier_tables and not frontier_processes:
+            break
+    return included_nodes, edge_rows
+
+
 def get_lineage_graph(
     db: Session,
     *,
@@ -319,83 +454,52 @@ def get_lineage_graph(
     direction: str = "both",
     depth: int = 3,
 ) -> LineageGraphResponse:
-    edges = db.execute(select(LineageEdge)).scalars().all()
-    # 只回查血缘边涉及的表（及中心表），血缘边通常只有几十条，避免每次全表扫 1 万张表。
-    edge_table_ids = {e.table_id for e in edges}
-    if table_id is not None:
-        edge_table_ids.add(table_id)
-    tables, dbs, dss = _qualified_table_maps(db, edge_table_ids)
-    procs = {p.id: p for p in db.execute(select(LineageProcess)).scalars().all()}
-
-    valid_edges = [e for e in edges if e.process_id in procs and e.table_id in tables]
-
-    # 构建二分图邻接表：node_id ("table:1" | "process:2")
-    fwd: Dict[str, List[Tuple[str, LineageEdge]]] = {}
-    bwd: Dict[str, List[Tuple[str, LineageEdge]]] = {}
-    for e in valid_edges:
-        t_nid = f"table:{e.table_id}"
-        p_nid = f"process:{e.process_id}"
-        if e.direction == "input":
-            # table -> process
-            fwd.setdefault(t_nid, []).append((p_nid, e))
-            bwd.setdefault(p_nid, []).append((t_nid, e))
-        else:
-            # process -> table
-            fwd.setdefault(p_nid, []).append((t_nid, e))
-            bwd.setdefault(t_nid, []).append((p_nid, e))
-
-    included_nodes: Set[str] = set()
-    included_edge_ids: Set[int] = set()
-
     if table_id is None:
-        # 全局血缘图：仅包含参与了血缘边的节点
-        for e in valid_edges:
-            included_nodes.add(f"table:{e.table_id}")
-            included_nodes.add(f"process:{e.process_id}")
-            included_edge_ids.add(e.id)
+        # 全局血缘图：只投影连线与节点必需列，避免大字段（sql_text 等）全量实例化
+        valid_edges = db.execute(_valid_edge_query().order_by(LineageEdge.id.asc())).all()
+        included_nodes: Set[str] = set()
+        for _eid, process_id, tid, _direction in valid_edges:
+            included_nodes.add(f"table:{tid}")
+            included_nodes.add(f"process:{process_id}")
     else:
         _ensure_table(db, table_id)
-        center = f"table:{table_id}"
-        included_nodes.add(center)
         max_steps = max(1, min(depth, 5)) * 2  # 每层血缘包含 table->process->table 两跳
-
+        included_nodes = {f"table:{table_id}"}
+        edge_rows: Dict[int, Tuple[int, int, int, str]] = {}
         if direction in ("both", "downstream"):
-            q: deque[Tuple[str, int]] = deque([(center, 0)])
-            vis: Set[str] = {center}
-            while q:
-                cur, d = q.popleft()
-                if d >= max_steps:
-                    continue
-                for nxt, e in fwd.get(cur, []):
-                    included_nodes.add(nxt)
-                    included_edge_ids.add(e.id)
-                    if nxt not in vis:
-                        vis.add(nxt)
-                        q.append((nxt, d + 1))
-
+            nodes, rows = _collect_center_subgraph(
+                db, table_id, downward=True, max_steps=max_steps
+            )
+            included_nodes |= nodes
+            edge_rows.update(rows)
         if direction in ("both", "upstream"):
-            q = deque([(center, 0)])
-            vis = {center}
-            while q:
-                cur, d = q.popleft()
-                if d >= max_steps:
-                    continue
-                for nxt, e in bwd.get(cur, []):
-                    included_nodes.add(nxt)
-                    included_edge_ids.add(e.id)
-                    if nxt not in vis:
-                        vis.add(nxt)
-                        q.append((nxt, d + 1))
+            nodes, rows = _collect_center_subgraph(
+                db, table_id, downward=False, max_steps=max_steps
+            )
+            included_nodes |= nodes
+            edge_rows.update(rows)
+        # 按边 ID 排序，保证输出顺序稳定
+        valid_edges = [edge_rows[k] for k in sorted(edge_rows)]
 
-    # 仅对裁剪后真正上图的表计算有效标签（含传播/屏蔽 BFS），不再为全库 1 万张表逐个推导。
-    included_table_ids = sorted(
+    included_table_ids = {
         int(nid.split(":", 1)[1]) for nid in included_nodes if nid.startswith("table:")
-    )
+    }
+    included_process_ids = {
+        int(nid.split(":", 1)[1]) for nid in included_nodes if nid.startswith("process:")
+    }
+    tables, dbs, dss = _qualified_table_maps(db, included_table_ids)
+    procs = _load_process_briefs(db, included_process_ids)
+
+    # 仅对候选表（直接打标表 + 其下游闭包）计算有效标签，不再为每张上图表各跑一次传播 BFS；
+    # 非候选表必然无有效标签，结果与原逐表推导一致。快照内部自带跨请求缓存。
     tags_by_table: Dict[int, List[object]] = {}
     if included_table_ids:
         snap = build_propagation_snapshot(db, include_columns=False)
+        candidates = candidate_tagged_table_ids(snap)
         tags_by_table = {
-            eid: get_effective_tags_for_table(snap, eid) for eid in included_table_ids
+            eid: get_effective_tags_for_table(snap, eid)
+            for eid in included_table_ids
+            if eid in candidates
         }
 
     nodes: List[LineageGraphNode] = []
@@ -445,20 +549,18 @@ def get_lineage_graph(
             )
 
     graph_edges: List[LineageGraphEdge] = []
-    for e in valid_edges:
-        if e.id not in included_edge_ids:
-            continue
-        if e.direction == "input":
-            src, dst = f"table:{e.table_id}", f"process:{e.process_id}"
+    for eid, process_id, tid, edge_direction in valid_edges:
+        if edge_direction == "input":
+            src, dst = f"table:{tid}", f"process:{process_id}"
         else:
-            src, dst = f"process:{e.process_id}", f"table:{e.table_id}"
+            src, dst = f"process:{process_id}", f"table:{tid}"
         graph_edges.append(
             LineageGraphEdge(
-                id=f"edge:{e.id}",
+                id=f"edge:{eid}",
                 source=src,
                 target=dst,
-                direction=e.direction,
-                edge_id=e.id,
+                direction=edge_direction,
+                edge_id=eid,
             )
         )
 

@@ -22,6 +22,7 @@ class FavoriteRead(BaseModel):
     entity_name: str = ""
     subtitle: str = ""
     note: Optional[str] = None
+    table_id: Optional[int] = None
     created_at: datetime
 
 

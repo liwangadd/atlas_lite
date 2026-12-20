@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, require_editor
+from app.core.pagination import PaginationPage, PaginationParams
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.classification import (
@@ -72,13 +73,16 @@ def delete_classification_endpoint(
     return Response(status_code=204)
 
 
-@router.get("/{cls_id}/assets", response_model=List[TaggedAssetItem])
+@router.get("/{cls_id}/assets", response_model=PaginationPage[TaggedAssetItem])
 def list_classification_assets_endpoint(
     cls_id: int,
+    pagination: PaginationParams = Depends(),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    return list_assets_by_classification(db, cls_id)
+    return list_assets_by_classification(
+        db, cls_id, page=pagination.page, page_size=pagination.page_size
+    )
 
 
 @router.get("/entity/{entity_type}/{entity_id}", response_model=List[EffectiveTagRead])

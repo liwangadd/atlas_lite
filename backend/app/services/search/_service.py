@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.classification import Classification
 from app.models.datasource import DatabaseMeta, DataSource
 from app.models.glossary import GlossaryCategory, GlossaryTerm
-from app.models.lineage import LineageProcess
+from app.models.lineage import LineageEdge, LineageProcess
 from app.models.table_meta import ColumnMeta, TableMeta
 from app.schemas.search import FacetBucket, QuickSearchItem, SearchResponse, SearchResultItem
 from app.services.classification import (
@@ -136,12 +136,14 @@ def _row_to_item(
             description=row["short_description"] or row["long_description"],
             owner=row["owner"],
         )
+    raw_table_id = row.get("table_id")
     return SearchResultItem(
         entity_type="process",
         entity_id=int(row["id"]),
         title=row["name"],
         subtitle=f"血缘任务 · {(row['process_type'] or '').upper()}",
         description=row["description"],
+        table_id=int(raw_table_id) if raw_table_id is not None else None,
         owner=row["owner"],
     )
 
@@ -559,6 +561,15 @@ def search_assets(
     proc_filters: List[Any] = []
     if proc_filter_applicable and owner:
         proc_filters.append(proc.c.owner == owner)
+    # 血缘任务没有独立页面：附带其关联的首张表，前端据此跳转该表详情页的血缘模块
+    edge_tbl = LineageEdge.__table__
+    proc_table_id = (
+        select(func.min(edge_tbl.c.table_id))
+        .where(edge_tbl.c.process_id == proc.c.id)
+        .correlate(proc)
+        .scalar_subquery()
+        .label("table_id")
+    )
     branches["process"] = _Branch(
         entity_type="process",
         from_clause=proc,
@@ -572,6 +583,7 @@ def search_assets(
             proc.c.process_type.label("process_type"),
             proc.c.description.label("description"),
             proc.c.owner.label("owner"),
+            proc_table_id,
         ],
         order_column=proc.c.id,
         id_column=proc.c.id,
@@ -688,8 +700,10 @@ def quick_search(
             path = f"/classifications?id={item.entity_id}"
         elif item.entity_type == "glossary_term":
             path = f"/glossary?term_id={item.entity_id}"
+        elif item.entity_type == "process" and item.table_id:
+            path = f"/tables/{item.table_id}?tab=lineage"
         else:
-            path = "/lineage"
+            path = "/catalog"
         out.append(
             QuickSearchItem(
                 entity_type=item.entity_type,

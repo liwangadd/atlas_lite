@@ -596,10 +596,6 @@
   opacity: 0.45;
 }
 
-.lineage-canvas-wrap {
-  padding: 0 var(--ui-space-4) var(--ui-space-4);
-}
-
 .lineage-node-group {
   cursor: pointer;
 }

@@ -1,4 +1,4 @@
-import { del, get, post, put } from "./requestFactory";
+import { del, get, post } from "./requestFactory";
 import { LineageGraphResponse, LineageProcessRead } from "./types";
 
 export function fetchLineageGraph(params?: {
@@ -9,10 +9,8 @@ export function fetchLineageGraph(params?: {
   return get<LineageGraphResponse>("/lineage/graph", { params });
 }
 
-export function fetchProcesses(keyword?: string): Promise<LineageProcessRead[]> {
-  return get<LineageProcessRead[]>("/lineage/processes", {
-    params: keyword ? { keyword } : undefined,
-  });
+export function fetchProcess(id: number): Promise<LineageProcessRead> {
+  return get<LineageProcessRead>(`/lineage/processes/${id}`);
 }
 
 export function createProcess(payload: {
@@ -25,17 +23,6 @@ export function createProcess(payload: {
   output_table_ids: number[];
 }): Promise<LineageProcessRead> {
   return post<LineageProcessRead>("/lineage/processes", payload);
-}
-
-export function updateProcess(
-  id: number,
-  payload: Record<string, unknown>,
-): Promise<LineageProcessRead> {
-  return put<LineageProcessRead>(`/lineage/processes/${id}`, payload);
-}
-
-export function deleteProcess(id: number): Promise<void> {
-  return del(`/lineage/processes/${id}`);
 }
 
 export function deleteEdge(edgeId: number): Promise<void> {

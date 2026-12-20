@@ -45,8 +45,9 @@ def search_assets_endpoint(
 @router.get("/quick", response_model=List[QuickSearchItem])
 def quick_search_endpoint(
     keyword: str = Query(""),
+    entity_type: Optional[str] = None,
     limit: int = Query(12, ge=1, le=30),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    return quick_search(db, keyword=keyword, limit=limit)
+    return quick_search(db, keyword=keyword, entity_type=entity_type, limit=limit)

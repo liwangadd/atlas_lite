@@ -1,14 +1,21 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
+from app.core.pagination import PaginationParams
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.user_pref import FavoriteCreate, FavoriteRead, SavedSearchCreate, SavedSearchRead
+from app.schemas.user_pref import (
+    FavoriteCreate,
+    FavoriteListResponse,
+    FavoriteRead,
+    SavedSearchCreate,
+    SavedSearchRead,
+)
 from app.services.workspace import (
     add_favorite,
     create_saved_search,
@@ -22,12 +29,35 @@ from app.services.workspace import (
 router = APIRouter(prefix="/workspace", tags=["workspace"])
 
 
-@router.get("/favorites", response_model=List[FavoriteRead])
+@router.get("/favorites", response_model=FavoriteListResponse)
 def list_favorites_endpoint(
+    keyword: Optional[str] = Query(default=None, max_length=100),
+    entity_type: Optional[str] = Query(
+        default=None, pattern="^(table|database|classification|glossary_term|process)$"
+    ),
+    sort_by: str = Query(default="created_at", pattern="^(created_at|name)$"),
+    sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    pagination: PaginationParams = Depends(),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return list_favorites(db, current_user.id)
+    items, total, type_counts = list_favorites(
+        db,
+        current_user.id,
+        keyword=keyword,
+        entity_type=entity_type,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        page=pagination.page,
+        page_size=pagination.page_size,
+    )
+    return FavoriteListResponse(
+        items=items,
+        total=total,
+        page=pagination.page,
+        page_size=pagination.page_size,
+        type_counts=type_counts,
+    )
 
 
 @router.post("/favorites", response_model=FavoriteRead, status_code=201)

@@ -216,7 +216,8 @@ def test_full_catalog_lineage_propagation_glossary_audit_flow(client):
         headers=ah,
     )
     assert fav.status_code == 200 and fav.json()["favorited"] is True
-    assert len(client.get("/api/v1/workspace/favorites", headers=ah).json()) >= 1
+    fav_list = client.get("/api/v1/workspace/favorites", headers=ah).json()
+    assert fav_list["total"] >= 1 and len(fav_list["items"]) >= 1
     ss = client.post(
         "/api/v1/workspace/saved-searches",
         json={"name": "敏感表", "keyword": "user", "filters_json": {"classification_id": str(cls_id)}},

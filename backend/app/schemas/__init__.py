@@ -58,7 +58,13 @@ from app.schemas.table_meta import (
     TableListItem,
     TableUpdate,
 )
-from app.schemas.user_pref import FavoriteCreate, FavoriteRead, SavedSearchCreate, SavedSearchRead
+from app.schemas.user_pref import (
+    FavoriteCreate,
+    FavoriteListResponse,
+    FavoriteRead,
+    SavedSearchCreate,
+    SavedSearchRead,
+)
 
 __all__ = [
     "AttachTagPayload",
@@ -86,6 +92,7 @@ __all__ = [
     "EffectiveTagRead",
     "FacetBucket",
     "FavoriteCreate",
+    "FavoriteListResponse",
     "FavoriteRead",
     "GlossaryCategoryCreate",
     "GlossaryCategoryRead",

@@ -17,6 +17,7 @@ import "./styles/pages/catalog.css";
 import "./styles/pages/login.css";
 import "./styles/pages/modules.css";
 import "./styles/pages/search.css";
+import "./styles/pages/favorites.css";
 import "./styles/pages/table-detail.css";
 import "./styles/antd-v4-overrides.css";
 

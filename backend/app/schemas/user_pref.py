@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,6 +23,14 @@ class FavoriteRead(BaseModel):
     subtitle: str = ""
     note: Optional[str] = None
     created_at: datetime
+
+
+class FavoriteListResponse(BaseModel):
+    items: List[FavoriteRead]
+    total: int
+    page: int = 1
+    page_size: int = 20
+    type_counts: Dict[str, int] = Field(default_factory=dict)
 
 
 class SavedSearchCreate(BaseModel):

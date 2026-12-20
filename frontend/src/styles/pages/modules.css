@@ -61,38 +61,6 @@
   gap: var(--ui-space-4);
 }
 
-.fav-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--ui-space-3);
-}
-
-.fav-card {
-  padding: var(--ui-space-3-5, 14px) var(--ui-space-4);
-  background: var(--ui-bg-container);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-lg);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.fav-card-title {
-  font-size: var(--ui-font-size-md);
-  font-weight: var(--ui-font-weight-semibold);
-  color: var(--ui-brand-7);
-  cursor: pointer;
-}
-
-.fav-card-foot {
-  margin-top: var(--ui-space-3);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--ui-font-size-xs);
-  color: var(--ui-text-4);
-}
-
 .audit-filter-row {
   display: flex;
   align-items: center;

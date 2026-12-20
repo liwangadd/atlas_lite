@@ -1,0 +1,347 @@
+/* 我的收藏页：收藏资产列表与加载 / 错误 / 空态反馈 */
+
+.fav-card {
+  overflow: hidden;
+}
+
+.fav-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-3);
+}
+
+.fav-card-head-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.fav-card-head-left > * + * {
+  margin-left: var(--ui-space-2-5);
+}
+
+.fav-card-summary {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  line-height: var(--ui-line-height-base);
+}
+
+.fav-card-summary-count {
+  color: var(--ui-text-2);
+  font-weight: var(--ui-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.fav-card-refreshing {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  line-height: var(--ui-line-height-base);
+}
+
+.fav-card-hint {
+  margin-left: auto;
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  line-height: var(--ui-line-height-base);
+}
+
+.fav-card-head + .fav-card-body {
+  border-top: 1px solid var(--ui-border);
+}
+
+/* ---------- 搜索 / 类型筛选 / 排序工具条 ---------- */
+.fav-toolbar {
+  padding: var(--ui-space-3) var(--ui-space-5);
+  border-top: 1px solid var(--ui-border);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg-sunken);
+}
+
+.fav-toolbar-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.fav-toolbar-row + .fav-toolbar-row {
+  margin-top: var(--ui-space-2-5);
+}
+
+.fav-search-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.fav-sort-select {
+  width: 132px;
+  flex: 0 0 auto;
+  margin-left: var(--ui-space-2-5);
+}
+
+.fav-chip-row {
+  align-items: flex-start;
+}
+
+.fav-type-chips {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fav-chip-count {
+  margin-left: var(--ui-space-1-5);
+  font-size: var(--ui-font-size-2xs);
+  color: var(--ui-text-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.search-scope-chip-active .fav-chip-count {
+  color: var(--ui-brand-7);
+}
+
+.fav-clear-filter {
+  flex-shrink: 0;
+  height: auto;
+  padding: 0;
+  margin-left: var(--ui-space-2);
+  line-height: 24px;
+}
+
+.fav-card-body {
+  padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-5);
+  min-height: 320px;
+}
+
+/* 重新查询时保留旧列表并弱化，避免整块骨架闪烁 */
+.fav-results-refreshing {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity var(--ui-motion-fast) var(--ui-ease);
+}
+
+/* ---------- 分页 ---------- */
+.fav-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--ui-space-4);
+}
+
+/* ---------- 列表骨架 ---------- */
+.fav-skeleton-list > * + * {
+  margin-top: var(--ui-space-3);
+}
+
+.fav-skeleton-card {
+  padding: var(--ui-space-4);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-bg-container);
+}
+
+/* ---------- 收藏条目 ---------- */
+.fav-list > * + * {
+  margin-top: var(--ui-space-2-5);
+}
+
+.fav-item {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--ui-space-3);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-bg-container);
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease),
+    box-shadow var(--ui-motion-fast) var(--ui-ease);
+}
+
+.fav-item:hover {
+  border-color: var(--ui-brand-4);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.fav-item > * + * {
+  margin-left: var(--ui-space-3);
+}
+
+.fav-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fav-item-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.fav-item-title-row > * + * {
+  margin-left: var(--ui-space-2);
+}
+
+.fav-item-title {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--ui-font-size-sm);
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-brand-7);
+  line-height: var(--ui-line-height-base);
+  text-align: left;
+  word-break: break-all;
+  cursor: pointer;
+}
+
+.fav-item-title:hover {
+  text-decoration: underline;
+}
+
+.fav-item-title:focus {
+  outline: 2px solid var(--ui-brand-4);
+  outline-offset: 2px;
+  border-radius: var(--ui-radius-xs);
+}
+
+.fav-item-title:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.fav-item-type {
+  flex-shrink: 0;
+}
+
+.fav-item-sub {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  line-height: var(--ui-line-height-base);
+  word-break: break-all;
+}
+
+.fav-item-note {
+  margin-top: var(--ui-space-1-5);
+  padding: 2px var(--ui-space-2);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-bg-sunken);
+  color: var(--ui-text-2);
+  font-size: var(--ui-font-size-xs);
+  line-height: var(--ui-line-height-base);
+  word-break: break-word;
+}
+
+.fav-item-meta {
+  margin-top: var(--ui-space-1-5);
+  font-size: var(--ui-font-size-2xs);
+  color: var(--ui-text-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.fav-item-remove {
+  flex-shrink: 0;
+  color: var(--ui-warning);
+  font-size: var(--ui-font-size-md);
+}
+
+.fav-item-remove:hover,
+.fav-item-remove:focus {
+  color: var(--ui-danger);
+  background: var(--ui-danger-bg);
+}
+
+/* ---------- 实体类型图标 ---------- */
+.fav-entity-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-brand-1);
+  color: var(--ui-brand-7);
+}
+
+.fav-entity-icon-table {
+  background: var(--ui-brand-1);
+  color: var(--ui-brand-7);
+}
+
+.fav-entity-icon-column {
+  background: var(--ui-tag-cyan-bg);
+  color: var(--ui-tag-cyan-text);
+}
+
+.fav-entity-icon-classification {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning-text);
+}
+
+.fav-entity-icon-glossary_term {
+  background: var(--ui-tag-purple-bg);
+  color: var(--ui-tag-purple-text);
+}
+
+.fav-entity-icon-process {
+  background: var(--ui-success-bg);
+  color: var(--ui-success-text);
+}
+
+.fav-entity-icon-database {
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral-text);
+}
+
+.fav-item-icon {
+  width: 30px;
+  height: 30px;
+  font-size: var(--ui-font-size-md);
+  border-radius: var(--ui-radius-sm);
+}
+
+/* ---------- 空态 / 错误态 ---------- */
+.fav-state-error .page-empty-box > .anticon:first-child {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+.fav-card-body .page-empty-box {
+  padding: var(--ui-space-6) var(--ui-space-4);
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 768px) {
+  .fav-card-head {
+    padding: var(--ui-space-3);
+  }
+
+  .fav-card-hint {
+    margin-left: 0;
+    margin-top: var(--ui-space-1);
+  }
+
+  .fav-toolbar {
+    padding: var(--ui-space-3);
+  }
+
+  .fav-search-input {
+    flex-basis: 100%;
+  }
+
+  .fav-sort-select {
+    width: auto;
+    flex: 1 1 100%;
+    margin-left: 0;
+    margin-top: var(--ui-space-2);
+  }
+
+  .fav-card-body {
+    padding: var(--ui-space-3);
+    min-height: 220px;
+  }
+
+  .fav-pagination {
+    justify-content: center;
+  }
+}

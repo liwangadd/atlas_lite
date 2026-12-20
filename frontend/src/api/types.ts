@@ -367,6 +367,10 @@ export interface FavoriteRead {
   created_at: string;
 }
 
+export interface FavoriteListResponse extends PaginationPage<FavoriteRead> {
+  type_counts: Record<string, number>;
+}
+
 export interface SavedSearchRead {
   id: number;
   user_id: number;

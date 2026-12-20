@@ -1,8 +1,23 @@
 import { del, get, post } from "./requestFactory";
-import { FavoriteRead, SavedSearchRead } from "./types";
+import { FavoriteListResponse, SavedSearchRead } from "./types";
 
-export function fetchFavorites(): Promise<FavoriteRead[]> {
-  return get<FavoriteRead[]>("/workspace/favorites");
+export interface FavoriteListParams {
+  keyword?: string;
+  entity_type?: string;
+  sort_by?: "created_at" | "name";
+  sort_order?: "asc" | "desc";
+  page?: number;
+  page_size?: number;
+}
+
+export function fetchFavorites(
+  params: FavoriteListParams = {},
+  options: { signal?: AbortSignal } = {},
+): Promise<FavoriteListResponse> {
+  return get<FavoriteListResponse>("/workspace/favorites", {
+    params,
+    signal: options.signal,
+  });
 }
 
 export function toggleFavorite(payload: {
@@ -17,18 +32,10 @@ export function removeFavorite(id: number): Promise<void> {
   return del(`/workspace/favorites/${id}`);
 }
 
-export function fetchSavedSearches(): Promise<SavedSearchRead[]> {
-  return get<SavedSearchRead[]>("/workspace/saved-searches");
-}
-
 export function createSavedSearch(payload: {
   name: string;
   keyword?: string;
   filters_json?: Record<string, unknown>;
 }): Promise<SavedSearchRead> {
   return post<SavedSearchRead>("/workspace/saved-searches", payload);
-}
-
-export function deleteSavedSearch(id: number): Promise<void> {
-  return del(`/workspace/saved-searches/${id}`);
 }

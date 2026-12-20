@@ -52,6 +52,15 @@ class LoggingCfg(BaseModel):
     format: str = "%(asctime)s %(levelname)-5s [%(name)s] %(message)s"
 
 
+class SearchIndexCfg(BaseModel):
+    enabled: bool = True
+    # 磁盘索引文件路径；相对路径按项目根目录解析，留空则落在主库同目录的 search_index.sqlite3
+    path: Optional[str] = None
+    warmup_on_startup: bool = True
+    # 索引与主库水位比对的最小间隔（秒），避免每次搜索都查一次 max(id)
+    check_ttl_seconds: int = 5
+
+
 class SecurityCfg(BaseModel):
     secret_key: str = "CHANGE_ME_IN_PRODUCTION_ATLAS_LITE_SECRET"
     algorithm: str = "HS256"
@@ -111,6 +120,7 @@ class Settings(BaseSettings):
     cors: CorsCfg = CorsCfg()
     logging: LoggingCfg = LoggingCfg()
     security: SecurityCfg = SecurityCfg()
+    search_index: SearchIndexCfg = SearchIndexCfg()
 
     @classmethod
     def settings_customise_sources(
@@ -132,6 +142,18 @@ def normalize_db_url(url: str) -> str:
         abs_path.parent.mkdir(parents=True, exist_ok=True)
         return f"sqlite:///{abs_path}"
     return url
+
+
+def resolve_search_index_path() -> Path:
+    """磁盘搜索索引文件路径：配置优先，其次放在主库同目录（SQLite 同目录 / MySQL 用 data/）。"""
+    configured = settings.search_index.path
+    if configured:
+        raw = Path(configured).expanduser()
+        return raw if raw.is_absolute() else (get_project_root() / raw).resolve()
+    db_url = normalize_db_url(settings.database.url)
+    if db_url.startswith("sqlite:///"):
+        return Path(db_url[len("sqlite:///") :]).resolve().parent / "search_index.sqlite3"
+    return (get_project_root() / "data" / "search_index.sqlite3").resolve()
 
 
 @lru_cache

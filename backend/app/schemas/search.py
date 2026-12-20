@@ -42,3 +42,29 @@ class QuickSearchItem(BaseModel):
     subtitle: str
     display_name: Optional[str] = None
     path: str
+
+
+class SearchIndexStatus(BaseModel):
+    """磁盘搜索索引状态：可用性、规模与主库水位是否落后。"""
+
+    enabled: bool = True
+    available: bool = False
+    schema_version: int = 0
+    doc_count: int = 0
+    token_count: int = 0
+    size_bytes: int = 0
+    indexed_at: Optional[str] = None
+    entity_counts: Dict[str, int] = Field(default_factory=dict)
+    stale: bool = False
+    stale_types: List[str] = Field(default_factory=list)
+
+
+class SearchIndexRebuildResult(BaseModel):
+    """全量重建结果。"""
+
+    doc_count: int
+    token_count: int
+    entity_counts: Dict[str, int] = Field(default_factory=dict)
+    size_bytes: int
+    duration_ms: int
+    indexed_at: str

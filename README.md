@@ -5,7 +5,7 @@
 ## 核心能力
 
 - **资产目录与详情**：数据源/实例 → 数据库 → 表/视图 → 字段四级元模型，支持自定义 JSON 扩展属性、表结构内联编辑、负责人维护。
-- **全局搜索与命令面板**：多维 Facet 组合筛选（类型、数据源、库、标签、负责人），支持 Alfred 风格类型前缀（`表 订单` / `字段 手机号` / `术语 活跃`），`Cmd/Ctrl+K` 全局快捷跳转。
+- **全局搜索与命令面板**：多维 Facet 组合筛选（类型、数据源、库、标签、负责人），支持 Alfred 风格类型前缀（`表 订单` / `字段 手机号` / `术语 活跃`），`Cmd/Ctrl+K` 全局快捷跳转；候选集由基于磁盘的倒排索引预筛，索引缺失时自动回退全表 SQL 搜索。
 - **分类标签与双通道传播**：支持分级标签分类、表/列挂载、独立开关「向下游血缘传播」与「向子字段传播」、目标端只读溯源路径展示与单点屏蔽。
 - **表级数据血缘**：`源表 → Process/Job → 目标表` 模型，在数据表详情页「数据血缘」模块查看当前表上下游（方向/深度可选），支持新增上下游血缘、任务详情抽屉与连线维护，前端自研 SVG + `dagre` 自动分层布局（缩放/平移/高亮/纵横切换/全屏/拖拽/小地图）。
 - **业务术语表 Glossary**：分类树 + 术语定义 + 与表/列双向关联。
@@ -48,6 +48,10 @@ bash bin/check-consistency.sh
 
 # 性能测试数据（默认 10000 张表 / 约 18 万字段，独立数据源，可重复执行）
 cd backend && PYTHONPATH=. ../.venv/bin/python ../scripts/seed_perf_data.py
+
+# 全局搜索磁盘索引：查看状态 / 全量重建（服务启动后也会后台自动预热）
+cd backend && PYTHONPATH=. ../.venv/bin/python ../scripts/rebuild_search_index.py --status
+cd backend && PYTHONPATH=. ../.venv/bin/python ../scripts/rebuild_search_index.py
 
 # 基于现有表随机生成上下游血缘（固定种子 20261220，可幂等重跑；--reset 只清 lbench_* 任务与连线）
 cd backend && PYTHONPATH=. ../.venv/bin/python ../scripts/seed_lineage_data.py

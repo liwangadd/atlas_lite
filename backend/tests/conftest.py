@@ -13,6 +13,8 @@ _TMP_DB_DIR = tempfile.mkdtemp(prefix="atlas-test-")
 _TMP_DB_PATH = Path(_TMP_DB_DIR) / "test.db"
 os.environ["ATLAS_DATABASE__URL"] = f"sqlite:///{_TMP_DB_PATH}"
 os.environ["ATLAS_SECURITY__SECRET_KEY"] = "test-secret-key-for-pytest-atlas-lite-2026-min32"
+# 测试里按用例显式 rebuild（启动预热是后台线程，会与用例写入竞争）
+os.environ["ATLAS_SEARCH_INDEX__WARMUP_ON_STARTUP"] = "false"
 
 from app.core.config import get_settings
 

@@ -5,12 +5,22 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, require_admin
 from app.core.pagination import PaginationParams
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.search import QuickSearchItem, SearchResponse
-from app.services.search import quick_search, search_assets
+from app.schemas.search import (
+    QuickSearchItem,
+    SearchIndexRebuildResult,
+    SearchIndexStatus,
+    SearchResponse,
+)
+from app.services.search import (
+    get_search_index_status,
+    quick_search,
+    rebuild_search_index,
+    search_assets,
+)
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -51,3 +61,21 @@ def quick_search_endpoint(
     _user: User = Depends(get_current_user),
 ):
     return quick_search(db, keyword=keyword, entity_type=entity_type, limit=limit)
+
+
+@router.get("/index", response_model=SearchIndexStatus)
+def search_index_status_endpoint(
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """磁盘搜索索引状态（是否可用 / 规模 / 是否落后于主库）。"""
+    return get_search_index_status(db)
+
+
+@router.post("/index/rebuild", response_model=SearchIndexRebuildResult)
+def search_index_rebuild_endpoint(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    """全量重建磁盘搜索索引（管理员）。"""
+    return rebuild_search_index(db)

@@ -23,6 +23,12 @@
 | `favorite_asset` | 用户个人资产收藏 | 物理删除 | `uq_favorite_asset_key (user_id, entity_type, entity_id)` |
 | `saved_search` | 用户保存的多维搜索条件 | 物理删除 | `uq_saved_search_user_name (user_id, name)` |
 
+## 非主库的磁盘索引
+
+全局搜索的候选集预筛使用独立的磁盘倒排索引文件（默认 `data/search_index.sqlite3`，配置项 `search_index.path`），
+**不落任何主库表结构、不走 Alembic**；索引可随时全量重建，缺失或损坏时搜索自动回退原 SQL 查询。
+契约见 `docs/llm/contracts.md` 第 11 节。
+
 ## 设计要点
 
 - 软删除表删行时将 `is_deleted=1`、`deleted_at=now()`、`uniq_slot=id`，保证同名资产可重建。

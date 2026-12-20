@@ -48,7 +48,14 @@ from app.schemas.lineage import (
     LineageProcessRead,
     LineageProcessUpdate,
 )
-from app.schemas.search import FacetBucket, QuickSearchItem, SearchResponse, SearchResultItem
+from app.schemas.search import (
+    FacetBucket,
+    QuickSearchItem,
+    SearchIndexRebuildResult,
+    SearchIndexStatus,
+    SearchResponse,
+    SearchResultItem,
+)
 from app.schemas.table_meta import (
     ColumnCreate,
     ColumnRead,
@@ -114,6 +121,8 @@ __all__ = [
     "QuickSearchItem",
     "SavedSearchCreate",
     "SavedSearchRead",
+    "SearchIndexRebuildResult",
+    "SearchIndexStatus",
     "SearchResponse",
     "SearchResultItem",
     "TableCreate",

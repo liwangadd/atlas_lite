@@ -1697,3 +1697,294 @@ def test_classification_assets_pagination(client):
     after = client.get(url, params={"page_size": 10}, headers=ah).json()
     assert after["total"] == 2
     assert all(i["table_id"] != table_ids[0] for i in after["items"])
+
+
+def test_search_index_status_rebuild_and_rbac(client):
+    """磁盘搜索索引：状态可读、重建仅管理员、重建结果与主库规模一致。"""
+    ah = auth_headers(client, "admin", "admin123")
+    vh = auth_headers(client, "viewer", "viewer123")
+    sh = auth_headers(client, "steward", "steward123")
+
+    ah = auth_headers(client, "admin", "admin123")
+    ds_r = client.post(
+        "/api/v1/catalog/data-sources",
+        json={"name": "ds_idx_status", "source_type": "mysql"},
+        headers=ah,
+    )
+    assert ds_r.status_code == 201, ds_r.text
+    db_id = client.post(
+        "/api/v1/catalog/databases",
+        json={"data_source_id": ds_r.json()["id"], "name": "db_idx_status"},
+        headers=ah,
+    ).json()["id"]
+    tbl_r = client.post(
+        "/api/v1/catalog/tables",
+        json={
+            "database_id": db_id,
+            "name": "idxstatus_tbl",
+            "columns": [
+                {"name": "idxstatus_col", "data_type": "varchar(32)", "comment": "索引状态探针"}
+            ],
+        },
+        headers=ah,
+    )
+    assert tbl_r.status_code == 201, tbl_r.text
+
+    # 状态：任何登录用户可读；重建：只有 admin 可以
+    st_v = client.get("/api/v1/search/index", headers=vh)
+    assert st_v.status_code == 200, st_v.text
+    assert st_v.json()["enabled"] is True
+    assert client.post("/api/v1/search/index/rebuild", headers=vh).status_code == 403
+    assert client.post("/api/v1/search/index/rebuild", headers=sh).status_code == 403
+
+    rebuilt = client.post("/api/v1/search/index/rebuild", headers=ah)
+    assert rebuilt.status_code == 200, rebuilt.text
+    body = rebuilt.json()
+    # 索引文档数 = 主库中未软删的表/字段/标签/术语/任务数
+    assert body["doc_count"] >= 2
+    assert body["token_count"] > 0
+    assert body["size_bytes"] > 0
+    assert body["duration_ms"] >= 0
+    assert body["entity_counts"]["table"] >= 1
+    assert body["entity_counts"]["column"] >= 1
+    assert set(body["entity_counts"]) == {
+        "table",
+        "column",
+        "classification",
+        "glossary_term",
+        "process",
+    }
+
+    st = client.get("/api/v1/search/index", headers=vh)
+    assert st.status_code == 200, st.text
+    st_body = st.json()
+    assert st_body["available"] is True
+    assert st_body["doc_count"] == body["doc_count"]
+    assert st_body["token_count"] == body["token_count"]
+    assert st_body["stale"] is False and st_body["stale_types"] == []
+    assert st_body["indexed_at"]
+
+
+def test_search_index_narrows_sql_and_keeps_hit_semantics(client):
+    """建索引后搜索下推候选 ID（column_meta.id IN），命中结果与非索引搜索逐字段一致。"""
+    from sqlalchemy import event
+
+    from app.core.config import settings
+    from app.db.session import engine
+
+    ah = auth_headers(client, "admin", "admin123")
+    ds_r = client.post(
+        "/api/v1/catalog/data-sources",
+        json={"name": "ds_idx_narrow", "source_type": "mysql"},
+        headers=ah,
+    )
+    assert ds_r.status_code == 201, ds_r.text
+    db_id = client.post(
+        "/api/v1/catalog/databases",
+        json={"data_source_id": ds_r.json()["id"], "name": "db_idx_narrow"},
+        headers=ah,
+    ).json()["id"]
+    tbl_r = client.post(
+        "/api/v1/catalog/tables",
+        json={
+            "database_id": db_id,
+            "name": "idxnarrow_tbl",
+            "columns": [
+                {"name": "idxnarrow_order", "data_type": "bigint", "comment": "订单编号"},
+                {
+                    "name": "idxnarrow_note",
+                    "data_type": "varchar(32)",
+                    "comment": "说明列",
+                    "description": "按履约 delivery_type 拆分统计",
+                },
+                {
+                    "name": "idxnarrow_remark",
+                    "data_type": "varchar(32)",
+                    "comment": "备注列",
+                    "remark": "统计时需过滤 order_status = 'TEST' 的测试单",
+                },
+            ],
+        },
+        headers=ah,
+    )
+    assert tbl_r.status_code == 201, tbl_r.text
+
+    rebuilt = client.post("/api/v1/search/index/rebuild", headers=ah)
+    assert rebuilt.status_code == 200, rebuilt.text
+
+    captured: list[str] = []
+
+    def _on_exec(conn, cursor, statement, parameters, context, executemany):
+        captured.append(" ".join(statement.split()).lower())
+
+    event.listen(engine, "before_cursor_execute", _on_exec)
+    try:
+        indexed_col = client.get(
+            "/api/v1/search",
+            params={"keyword": "delivery_type", "entity_type": "column", "page_size": 12},
+            headers=ah,
+        )
+        assert indexed_col.status_code == 200, indexed_col.text
+        col_sqls = [s for s in captured if " from column_meta " in s]
+        indexed_col_body = indexed_col.json()
+    finally:
+        event.remove(engine, "before_cursor_execute", _on_exec)
+
+    # 候选集下推：column 分支每条 SQL 都带 column_meta.id IN (...)
+    assert col_sqls
+    for sql in col_sqls:
+        assert "column_meta.id in (" in sql, sql
+        # 词边界语义保持不变：LIKE 超集预筛在 REGEXP 精筛之前
+        assert sql.index("column_meta.comment) like") < sql.index("regexp"), sql
+
+    # 命中语义与关闭索引时逐字段一致（词边界：order 不命中 order_status）
+    original = settings.search_index.enabled
+    settings.search_index.enabled = False
+    try:
+        plain_col = client.get(
+            "/api/v1/search",
+            params={"keyword": "delivery_type", "entity_type": "column", "page_size": 12},
+            headers=ah,
+        )
+        plain_order = client.get(
+            "/api/v1/search",
+            params={"keyword": "order", "entity_type": "column", "page_size": 12},
+            headers=ah,
+        )
+    finally:
+        settings.search_index.enabled = original
+    assert indexed_col_body == plain_col.json()
+
+    indexed_order = client.get(
+        "/api/v1/search",
+        params={"keyword": "order", "entity_type": "column", "page_size": 12},
+        headers=ah,
+    )
+    assert indexed_order.json() == plain_order.json()
+    order_titles = [i["title"] for i in indexed_order.json()["items"]]
+    assert any(t.endswith(".idxnarrow_order") for t in order_titles), order_titles
+    assert not any(t.endswith(".idxnarrow_remark") for t in order_titles), order_titles
+
+
+def test_search_index_incremental_sync_on_commit(client):
+    """写入提交后自动增量维护索引：新增/改名/软删都立刻反映到搜索结果，无需重建。"""
+    ah = auth_headers(client, "admin", "admin123")
+    rebuilt = client.post("/api/v1/search/index/rebuild", headers=ah)
+    assert rebuilt.status_code == 200, rebuilt.text
+
+    ds_r = client.post(
+        "/api/v1/catalog/data-sources",
+        json={"name": "ds_idx_sync", "source_type": "mysql"},
+        headers=ah,
+    )
+    assert ds_r.status_code == 201, ds_r.text
+    db_id = client.post(
+        "/api/v1/catalog/databases",
+        json={"data_source_id": ds_r.json()["id"], "name": "db_idx_sync"},
+        headers=ah,
+    ).json()["id"]
+    tbl_r = client.post(
+        "/api/v1/catalog/tables",
+        json={
+            "database_id": db_id,
+            "name": "idxsync_tbl",
+            "columns": [
+                {
+                    "name": "idxsync_col",
+                    "data_type": "varchar(32)",
+                    "comment": "idxprobe 落盘探针",
+                }
+            ],
+        },
+        headers=ah,
+    )
+    assert tbl_r.status_code == 201, tbl_r.text
+    table = tbl_r.json()
+    col_id = table["columns"][0]["id"]
+
+    def _search(keyword: str, etype: str = "column"):
+        r = client.get(
+            "/api/v1/search",
+            params={"keyword": keyword, "entity_type": etype, "page_size": 50},
+            headers=ah,
+        )
+        assert r.status_code == 200, r.text
+        return [(i["entity_type"], i["entity_id"]) for i in r.json()["items"]]
+
+    # 新增的表与字段已进索引（跨类型 + 类型内都能命中）
+    assert ("column", col_id) in _search("idxprobe")
+    assert ("table", table["id"]) in _search("idxsync_tbl", "table")
+
+    # 字段改名后旧关键词不再命中、新关键词命中
+    upd = client.put(
+        f"/api/v1/catalog/columns/{col_id}",
+        json={"comment": "idxprobe2 改名后的探针"},
+        headers=ah,
+    )
+    assert upd.status_code == 200, upd.text
+    assert ("column", col_id) not in _search("idxprobe")
+    assert ("column", col_id) in _search("idxprobe2")
+
+    # 软删表（连带字段）后立即从索引消失
+    assert client.delete(f"/api/v1/catalog/tables/{table['id']}", headers=ah).status_code == 204
+    assert ("column", col_id) not in _search("idxprobe2")
+    assert ("table", table["id"]) not in _search("idxsync_tbl", "table")
+
+
+def test_search_falls_back_when_index_missing_or_disabled(client):
+    """索引缺失或被配置关闭时，搜索仍返回与有索引时一致的结果（只牺牲速度）。"""
+    from app.core.config import settings
+
+    ah = auth_headers(client, "admin", "admin123")
+    ds_r = client.post(
+        "/api/v1/catalog/data-sources",
+        json={"name": "ds_idx_fallback", "source_type": "mysql"},
+        headers=ah,
+    )
+    assert ds_r.status_code == 201, ds_r.text
+    db_id = client.post(
+        "/api/v1/catalog/databases",
+        json={"data_source_id": ds_r.json()["id"], "name": "db_idx_fallback"},
+        headers=ah,
+    ).json()["id"]
+    assert (
+        client.post(
+            "/api/v1/catalog/tables",
+            json={
+                "database_id": db_id,
+                "name": "idxfallback_tbl",
+                "columns": [
+                    {
+                        "name": "idxfallback_col",
+                        "data_type": "varchar(32)",
+                        "comment": "idxfallback 探针",
+                    }
+                ],
+            },
+            headers=ah,
+        ).status_code
+        == 201
+    )
+
+    assert client.post("/api/v1/search/index/rebuild", headers=ah).status_code == 200
+    with_index = client.get(
+        "/api/v1/search",
+        params={"keyword": "idxfallback", "page_size": 50},
+        headers=ah,
+    ).json()
+
+    original = settings.search_index.enabled
+    settings.search_index.enabled = False
+    try:
+        disabled = client.get(
+            "/api/v1/search",
+            params={"keyword": "idxfallback", "page_size": 50},
+            headers=ah,
+        ).json()
+        status = client.get("/api/v1/search/index", headers=ah).json()
+    finally:
+        settings.search_index.enabled = original
+
+    assert with_index == disabled
+    assert status["enabled"] is False
+    assert with_index["total"] >= 2

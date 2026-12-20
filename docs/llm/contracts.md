@@ -126,3 +126,31 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
 - 连线删除：图上悬停连线可删除，确认后调用 `DELETE /api/v1/lineage/edges/{edge_id}`，成功后刷新当前表详情（上下游计数）与血缘图。
 - 任务节点点击：调用 `GET /api/v1/lineage/processes/{process_id}`，以抽屉展示任务类型、负责人、描述、输入/输出表（可点击跳转对应表详情血缘模块）与转换 SQL。
 - 后端血缘接口（中心表图、任务列表、任务详情、任务/连线增删）保留不变；`GET /api/v1/lineage/graph` 不传 `table_id` 的全局图能力仍可用，但前端不再提供全局入口。
+
+## 11. 全局搜索磁盘索引契约
+
+- 全局搜索的关键词候选集由**磁盘倒排索引**（独立 SQLite 文件，由 `app/services/search/_index.py` 维护）预筛；
+  索引不存放任何业务主数据，主库（SQLite / MySQL）仍是唯一事实源。索引只给出「可能命中」的候选 ID，
+  最终命中仍由主库 SQL 的 `lower(col) LIKE` 与词边界 `REGEXP` 精确判定，因此**索引开启/关闭/缺失/损坏时的
+  搜索结果、总数与分面完全一致**，索引只影响耗时。
+- 配置（`config.yaml` 的 `search_index` 段，可用 `ATLAS_SEARCH_INDEX__*` 环境变量覆盖）：
+  - `enabled`（默认 `true`）：关闭后所有搜索走原 SQL 全表匹配；
+  - `path`（默认 `null`）：留空时落在主库同目录（SQLite 与数据库文件同目录，MySQL 用项目根 `data/search_index.sqlite3`）；
+  - `warmup_on_startup`（默认 `true`）：服务启动时后台检查索引，缺失/损坏/文档数与主库不符则全量重建，仅水位落后则增量补齐；
+  - `check_ttl_seconds`（默认 `5`）：搜索请求上水位校验的最小间隔。
+- 写入侧维护：通过 ORM 提交的 `data_source` / `database_meta` / `table_meta` / `column_meta` / `classification` /
+  `glossary_term` / `lineage_process` 变更（含软删除）在 `after_commit` 时增量更新索引；库/数据源改名会连带重建其下表文档。
+  绕过 ORM 的批量写入（种子脚本、手工 SQL）由水位校验兜底：落后行数少则增量补齐，落后过多则后台全量重建，
+  重建期间搜索自动回退原 SQL 查询。
+- 接口（均需登录）：
+  - `GET /api/v1/search/index` → `SearchIndexStatus`：
+    `{ enabled, available, schema_version, doc_count, token_count, size_bytes, indexed_at, entity_counts, stale, stale_types }`；
+    `available=false` 表示索引文件缺失或结构版本不符，此时搜索自动回退原 SQL 查询；
+    `stale=true` 表示主库 id 水位已超过索引水位（`stale_types` 列出落后的实体类型）。
+  - `POST /api/v1/search/index/rebuild`（**仅 `admin`**）→ `SearchIndexRebuildResult`：
+    `{ doc_count, token_count, entity_counts, size_bytes, duration_ms, indexed_at }`；
+    全量重建写临时文件后原子替换，重建期间的读请求仍读到旧索引文件。
+- CLI 全量重建（服务未启动或离线场景）：`cd backend && PYTHONPATH=. ../.venv/bin/python ../scripts/rebuild_search_index.py`
+  （`--status` 只看状态，`--status-after` 重建后打印状态）。
+- 关键词候选规则：`len(keyword) < 2` 或含换行时不下推候选（直接走原 SQL 搜索）；单个实体类型的候选数
+  超过上限（60000）时该类型也不下推，避免超大 `IN` 列表拖慢查询。

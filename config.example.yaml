@@ -47,6 +47,14 @@ logging:
   backup_count: 5
   format: "%(asctime)s %(levelname)-5s [%(name)s] %(message)s"
 
+search_index:
+  # 磁盘倒排索引（全局搜索的候选集预筛）；独立 SQLite 文件，不落主库表结构
+  enabled: true
+  # 留空则落在主库同目录：SQLite 与主库同目录，MySQL 用项目根 data/search_index.sqlite3
+  path: null
+  warmup_on_startup: true
+  check_ttl_seconds: 5
+
 security:
   secret_key: "CHANGE_ME_IN_PRODUCTION_ATLAS_LITE_SECRET"
   algorithm: "HS256"

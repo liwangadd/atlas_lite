@@ -98,3 +98,10 @@ summary: 按症状检索；新增条目须含「症状 → 根因 → 正确做�
 - **根因**：`components/LineageGraph.tsx` 对所有图无条件走 `dagre` 分层布局，dagre 的交叉最小化是较重算法，节点数上万级时超线性增长；而万级全量血缘图只需要「能看清分层方向」，不需要精细的最小交叉优化。
 - **正确做法**：在 `LineageGraph.tsx` 里按节点数分流：`>= 600` 节点走 O(V+E) 的 `computeLayeredLayout`（Kahn 拓扑序 + 最长路径分层 + 同层前驱重心排序，异常有环数据统一放到最后一层防止丢节点），小图（表详情中心表视图）仍走 dagre 精细布局；全局血缘工作台已下线，表详情页只展示当前表的上下游邻域。
 - **可执行确认点**：`grep -n "LARGE_GRAPH_NODE_THRESHOLD\|computeLayeredLayout" frontend/src/components/LineageGraph.tsx`；无头 Chrome 直接渲染 `LineageGraph` 4382 节点全量图，首屏 < 5s（实测约 3.1s，原 23s；该大图路径仍由 `LineageGraph` 保留以支持任意超大子图）。
+
+## 全局搜索仍慢：关键词命中集只能靠全表 LIKE/REGEXP 扫描，且搜索请求串上重建成本
+
+- **症状**：万表 / 18 万字段场景下，压掉逐行正则 UDF 与重复扫描后，`GET /api/v1/search?keyword=delivery_type&entity_type=column` 仍需约 0.9~1.4s；`entity_type=table` 约 0.9s；并发时同一进程其它接口一起变慢。命中越少反而越慢（因为候选面只看全表扫描才知道）。
+- **根因**：候选集（「哪些字段可能命中」）与精确判定（`lower(col) LIKE` + 词边界 `REGEXP`）是同一次全表扫描；18 万字段里只有 258 个命中，也要扫完 18 万行。搜索请求上一旦再叠一次「主库 max(id) 水位查询」或「同步写索引」，会把索引收益吃光。
+- **正确做法**：① 磁盘倒排索引只做**超集预筛**：`n:`（字段名/类型 bigram）、`p:`（长文本 bigram）、`w:`（长文本 ASCII 整词），候选 ID 以 `column_meta.id IN (...)` 下推，精确判定仍交回原 SQL——命中语义零变化；② 搜索请求路径上只读索引文件、不查主库（水位校验按 `check_ttl_seconds` 节流）；③ 写入侧用 SQLAlchemy Session `before_flush` / `after_commit` 事件增量维护（含库/数据源改名级联、软删除），绕过 ORM 的写入靠水位校验兜底（落后多则后台全量重建）；④ 索引缺失/损坏/候选超上限时一律回退原 SQL 搜索；⑤ 候选集大于 60000 时该类不下推（18 万字段实测：2.5 万候选 ~2.7 倍，6 万 ~1.2 倍，9 万已小于 1 倍——阈值定在收益翻转点之前）。
+- **可执行确认点**：`backend/tests/test_atlas_core.py::test_search_index_narrows_sql_and_keeps_hit_semantics`（断言 column 分支 SQL 带 `column_meta.id in (`，且与关闭索引时的响应 JSON 完全相等）、`test_search_index_incremental_sync_on_commit`（新增/改名/软删即时生效）、`test_search_falls_back_when_index_missing_or_disabled`（索引关闭结果一致）；开索引/关索引各跑 18 组关键词的结果逐字节比对一致；实测 `delivery_type`/column 1.27s → 0.06s（约 20 倍）、`配送方式` 0.90s → 0.04s、`dwd_trade_order`/table 0.84s → 0.06s、`gmv_amount` 0.91s → 0.15s。

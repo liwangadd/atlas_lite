@@ -19,6 +19,7 @@ from app.core.request_context import (
 )
 from app.db.session import SessionLocal
 from app.services.auth import ensure_initial_admin
+from app.services.search import warmup_search_index
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -26,9 +27,10 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_application: FastAPI):
-    """服务启动时确保初始管理员存在，避免全新库无可用账号。"""
+    """服务启动时确保初始管理员存在，并在后台预热磁盘搜索索引。"""
     with SessionLocal() as db:
         ensure_initial_admin(db)
+    warmup_search_index()
     yield
 
 

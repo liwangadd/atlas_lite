@@ -558,7 +558,13 @@ def get_table_detail(db: Session, table_id: int, *, user_id: Optional[int] = Non
             is_partition_key=c.is_partition_key,
             default_value=c.default_value,
             custom_attributes=c.custom_attributes,
-            tags=get_effective_tags_for_column(snap, c.id, parent_table_tags=table_tags),
+            tags=get_effective_tags_for_column(
+                snap,
+                c.id,
+                column_name=c.name,
+                table_id=c.table_id,
+                parent_table_tags=table_tags,
+            ),
             terms=terms_map.get(("column", c.id), []),
             created_at=c.created_at,
             updated_at=c.updated_at,
@@ -751,7 +757,9 @@ def create_column(db: Session, table_id: int, payload: ColumnCreate) -> ColumnRe
         is_partition_key=col.is_partition_key,
         default_value=col.default_value,
         custom_attributes=col.custom_attributes,
-        tags=get_effective_tags_for_column(snap, col.id),
+        tags=get_effective_tags_for_column(
+            snap, col.id, column_name=col.name, table_id=col.table_id
+        ),
         terms=[],
         created_at=col.created_at,
         updated_at=col.updated_at,
@@ -816,7 +824,9 @@ def update_column(db: Session, col_id: int, payload: ColumnUpdate) -> ColumnRead
         is_partition_key=col.is_partition_key,
         default_value=col.default_value,
         custom_attributes=col.custom_attributes,
-        tags=get_effective_tags_for_column(snap, col.id),
+        tags=get_effective_tags_for_column(
+            snap, col.id, column_name=col.name, table_id=col.table_id
+        ),
         terms=terms_map.get(("column", col.id), []),
         created_at=col.created_at,
         updated_at=col.updated_at,

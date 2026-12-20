@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Dict, List, Tuple
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -51,11 +51,28 @@ def _ensure_entity_exists(db: Session, entity_type: str, entity_id: int) -> str:
 
 def list_classifications(db: Session) -> List[ClassificationRead]:
     rows = db.execute(select(Classification).order_by(Classification.id.asc())).scalars().all()
-    count_rows = db.execute(
-        select(EntityClassification.classification_id, func.count())
+    counts: Dict[int, int] = {}
+    # 仅统计仍有效的表/字段上的直接打标，避免已软删实体残留关联把角标撑大
+    table_count_rows = db.execute(
+        select(EntityClassification.classification_id, func.count(EntityClassification.id))
+        .join(TableMeta, TableMeta.id == EntityClassification.entity_id)
+        .where(
+            EntityClassification.entity_type == "table",
+            TableMeta.is_deleted.is_(False),
+        )
         .group_by(EntityClassification.classification_id)
     ).all()
-    counts = {cid: int(cnt) for cid, cnt in count_rows}
+    column_count_rows = db.execute(
+        select(EntityClassification.classification_id, func.count(EntityClassification.id))
+        .join(ColumnMeta, ColumnMeta.id == EntityClassification.entity_id)
+        .where(
+            EntityClassification.entity_type == "column",
+            ColumnMeta.is_deleted.is_(False),
+        )
+        .group_by(EntityClassification.classification_id)
+    ).all()
+    for cid, cnt in [*table_count_rows, *column_count_rows]:
+        counts[int(cid)] = counts.get(int(cid), 0) + int(cnt)
     return [
         ClassificationRead(
             id=r.id,
@@ -310,20 +327,22 @@ def unblock_propagation(db: Session, block_id: int) -> None:
 
 
 def get_entity_tags(db: Session, entity_type: str, entity_id: int) -> List[EffectiveTagRead]:
-    snap = build_propagation_snapshot(db)
     if entity_type == "table":
+        snap = build_propagation_snapshot(db, include_columns=False)
         return get_effective_tags_for_table(snap, entity_id)
     if entity_type == "column":
-        return get_effective_tags_for_column(snap, entity_id)
+        col = db.get(ColumnMeta, entity_id)
+        if col is None or col.is_deleted:
+            return []
+        snap = build_propagation_snapshot(db)
+        return get_effective_tags_for_column(
+            snap, entity_id, column_name=col.name, table_id=col.table_id
+        )
     return []
 
 
 def list_assets_by_classification(db: Session, cls_id: int) -> List[TaggedAssetItem]:
     _ensure_classification(db, cls_id)
-    ds_map = {d.id: d.name for d in db.execute(select(DataSource)).scalars().all()}
-    db_map = {d.id: d for d in db.execute(select(DatabaseMeta)).scalars().all()}
-    t_map = {t.id: t for t in db.execute(select(TableMeta)).scalars().all()}
-    c_map = {c.id: c for c in db.execute(select(ColumnMeta)).scalars().all()}
     atts = (
         db.execute(
             select(EntityClassification).where(EntityClassification.classification_id == cls_id)
@@ -331,23 +350,64 @@ def list_assets_by_classification(db: Session, cls_id: int) -> List[TaggedAssetI
         .scalars()
         .all()
     )
+    if not atts:
+        return []
+    # 只按挂载记录涉及的 ID 集合回查实体，避免全表加载 18 万字段
+    table_ids = {a.entity_id for a in atts if a.entity_type == "table"}
+    column_ids = {a.entity_id for a in atts if a.entity_type == "column"}
+    c_map: Dict[int, Tuple[int, str]] = {}
+    if column_ids:
+        for cid, tid, cname in db.execute(
+            select(ColumnMeta.id, ColumnMeta.table_id, ColumnMeta.name).where(
+                ColumnMeta.id.in_(column_ids), ColumnMeta.is_deleted.is_(False)
+            )
+        ).all():
+            c_map[cid] = (tid, cname)
+            table_ids.add(tid)
+    t_map: Dict[int, Tuple[str, int]] = {}
+    if table_ids:
+        for tid, tname, db_id in db.execute(
+            select(TableMeta.id, TableMeta.name, TableMeta.database_id).where(
+                TableMeta.id.in_(table_ids), TableMeta.is_deleted.is_(False)
+            )
+        ).all():
+            t_map[tid] = (tname, db_id)
+    db_ids = {v[1] for v in t_map.values()}
+    db_map: Dict[int, Tuple[str, int]] = {}
+    if db_ids:
+        for did, dname, ds_id in db.execute(
+            select(DatabaseMeta.id, DatabaseMeta.name, DatabaseMeta.data_source_id).where(
+                DatabaseMeta.id.in_(db_ids), DatabaseMeta.is_deleted.is_(False)
+            )
+        ).all():
+            db_map[did] = (dname, ds_id)
+    ds_ids = {v[1] for v in db_map.values()}
+    ds_map: Dict[int, str] = {}
+    if ds_ids:
+        for dsid, dsname in db.execute(
+            select(DataSource.id, DataSource.name).where(
+                DataSource.id.in_(ds_ids), DataSource.is_deleted.is_(False)
+            )
+        ).all():
+            ds_map[dsid] = dsname
+
     items: List[TaggedAssetItem] = []
     for att in atts:
         if att.entity_type == "table":
-            t = t_map.get(att.entity_id)
-            if t is None:
+            tinfo = t_map.get(att.entity_id)
+            if tinfo is None:
                 continue
-            dmeta = db_map.get(t.database_id)
-            ds_name = ds_map.get(dmeta.data_source_id, "") if dmeta else ""
+            tname, db_id = tinfo
+            dinfo = db_map.get(db_id)
             items.append(
                 TaggedAssetItem(
                     entity_type="table",
-                    entity_id=t.id,
-                    entity_name=t.name,
-                    table_id=t.id,
-                    table_name=t.name,
-                    database_name=dmeta.name if dmeta else "",
-                    data_source_name=ds_name,
+                    entity_id=att.entity_id,
+                    entity_name=tname,
+                    table_id=att.entity_id,
+                    table_name=tname,
+                    database_name=dinfo[0] if dinfo else "",
+                    data_source_name=ds_map.get(dinfo[1], "") if dinfo else "",
                     source="direct",
                     propagate_to_lineage=att.propagate_to_lineage,
                     propagate_to_columns=att.propagate_to_columns,
@@ -355,23 +415,24 @@ def list_assets_by_classification(db: Session, cls_id: int) -> List[TaggedAssetI
                 )
             )
         elif att.entity_type == "column":
-            c = c_map.get(att.entity_id)
-            if c is None:
+            cinfo = c_map.get(att.entity_id)
+            if cinfo is None:
                 continue
-            t = t_map.get(c.table_id)
-            if t is None:
+            tid, cname = cinfo
+            tinfo = t_map.get(tid)
+            if tinfo is None:
                 continue
-            dmeta = db_map.get(t.database_id)
-            ds_name = ds_map.get(dmeta.data_source_id, "") if dmeta else ""
+            tname, db_id = tinfo
+            dinfo = db_map.get(db_id)
             items.append(
                 TaggedAssetItem(
                     entity_type="column",
-                    entity_id=c.id,
-                    entity_name=c.name,
-                    table_id=t.id,
-                    table_name=t.name,
-                    database_name=dmeta.name if dmeta else "",
-                    data_source_name=ds_name,
+                    entity_id=att.entity_id,
+                    entity_name=cname,
+                    table_id=tid,
+                    table_name=tname,
+                    database_name=dinfo[0] if dinfo else "",
+                    data_source_name=ds_map.get(dinfo[1], "") if dinfo else "",
                     source="direct",
                     propagate_to_lineage=att.propagate_to_lineage,
                     propagate_to_columns=att.propagate_to_columns,

@@ -1,5 +1,6 @@
 from app.services.classification._propagation import (
     build_propagation_snapshot,
+    candidate_tagged_table_ids,
     compute_table_tag_ids_map,
     get_effective_tags_for_column,
     get_effective_tags_for_table,
@@ -22,6 +23,7 @@ __all__ = [
     "attach_tag",
     "block_propagation",
     "build_propagation_snapshot",
+    "candidate_tagged_table_ids",
     "compute_table_tag_ids_map",
     "create_classification",
     "delete_classification",

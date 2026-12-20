@@ -13,10 +13,6 @@ export function createGlossaryCategory(payload: {
   return post<GlossaryCategoryRead>("/glossary/categories", payload);
 }
 
-export function deleteGlossaryCategory(id: number): Promise<void> {
-  return del(`/glossary/categories/${id}`);
-}
-
 export function fetchGlossaryTerms(params?: {
   category_id?: number;
   keyword?: string;

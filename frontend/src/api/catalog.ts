@@ -21,23 +21,8 @@ export function fetchCatalogOverview(): Promise<CatalogOverviewRead> {
   return get<CatalogOverviewRead>("/catalog/overview");
 }
 
-export function fetchDataSources(): Promise<DataSourceRead[]> {
-  return get<DataSourceRead[]>("/catalog/data-sources");
-}
-
 export function createDataSource(payload: Partial<DataSourceRead>): Promise<DataSourceRead> {
   return post<DataSourceRead>("/catalog/data-sources", payload);
-}
-
-export function updateDataSource(
-  id: number,
-  payload: Partial<DataSourceRead>,
-): Promise<DataSourceRead> {
-  return put<DataSourceRead>(`/catalog/data-sources/${id}`, payload);
-}
-
-export function deleteDataSource(id: number): Promise<void> {
-  return del(`/catalog/data-sources/${id}`);
 }
 
 export function fetchDatabases(dataSourceId?: number): Promise<DatabaseRead[]> {
@@ -48,10 +33,6 @@ export function fetchDatabases(dataSourceId?: number): Promise<DatabaseRead[]> {
 
 export function createDatabase(payload: Partial<DatabaseRead>): Promise<DatabaseRead> {
   return post<DatabaseRead>("/catalog/databases", payload);
-}
-
-export function deleteDatabase(id: number): Promise<void> {
-  return del(`/catalog/databases/${id}`);
 }
 
 export interface TableListParams {

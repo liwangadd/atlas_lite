@@ -6,6 +6,7 @@ import { searchAssets } from "../api/search";
 import { SearchResponse, SearchResultItem } from "../api/types";
 import { createSavedSearch } from "../api/workspace";
 import { EntityModal } from "../components/EntityModal";
+import { SearchScopeChips } from "../components/SearchScopeChips";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
 import { TagBadge } from "../components/TagBadge";
@@ -13,7 +14,7 @@ import { useMessageApi } from "../hooks/useMessageApi";
 import { buildEntityPath } from "../utils/entityLinks";
 import { getErrorMessage } from "../utils/error";
 import { DATA_SOURCE_LABELS, ENTITY_TYPE_LABELS } from "../utils/metaOptions";
-import { SEARCH_SCOPES, getSearchScope, parseSearchInput } from "../utils/searchScope";
+import { getSearchScope, parseSearchInput } from "../utils/searchScope";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -184,27 +185,7 @@ export function SearchPage() {
           </Button>
         </div>
         <div className="search-hero-scope">
-          <div className="search-scope-chips">
-            <button
-              type="button"
-              className={`search-scope-chip ${!effectiveEntityType ? "search-scope-chip-active" : ""}`}
-              onClick={() => changeEntityType("")}
-            >
-              全部
-            </button>
-            {SEARCH_SCOPES.map((item) => (
-              <button
-                key={item.entityType}
-                type="button"
-                className={`search-scope-chip ${
-                  effectiveEntityType === item.entityType ? "search-scope-chip-active" : ""
-                }`}
-                onClick={() => changeEntityType(item.entityType)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <SearchScopeChips activeType={effectiveEntityType} onSelect={changeEntityType} />
           <div className="search-scope-hint">
             {parsed.triggered && activeScope
               ? `已限定「${activeScope.label}」，仅展示${activeScope.label}结果（前缀 ${inputValue.trim().split(/[\s:：]/)[0]}）`

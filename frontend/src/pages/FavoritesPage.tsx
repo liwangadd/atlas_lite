@@ -1,22 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookOutlined,
-  BranchesOutlined,
   ClearOutlined,
-  ColumnWidthOutlined,
   DatabaseOutlined,
   ExclamationCircleOutlined,
   ReloadOutlined,
   SearchOutlined,
   StarFilled,
   StarOutlined,
-  TableOutlined,
-  TagsOutlined,
 } from "@ant-design/icons";
 import { Button, Input, Modal, Pagination, Select, Skeleton, Tooltip } from "antd";
 import { useNavigate } from "react-router-dom";
 import { FavoriteListResponse, FavoriteRead } from "../api/types";
 import { fetchFavorites, removeFavorite } from "../api/workspace";
+import { EntityTypeIcon } from "../components/EntityTypeIcon";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
 import { useMessageApi } from "../hooks/useMessageApi";
@@ -42,23 +38,6 @@ const SORT_PARAMS: Record<SortKey, { sort_by: "created_at" | "name"; sort_order:
     oldest: { sort_by: "created_at", sort_order: "asc" },
     name: { sort_by: "name", sort_order: "asc" },
   };
-
-function renderEntityIcon(entityType: string) {
-  switch (entityType) {
-    case "table":
-      return <TableOutlined />;
-    case "column":
-      return <ColumnWidthOutlined />;
-    case "classification":
-      return <TagsOutlined />;
-    case "glossary_term":
-      return <BookOutlined />;
-    case "process":
-      return <BranchesOutlined />;
-    default:
-      return <DatabaseOutlined />;
-  }
-}
 
 export function FavoritesPage() {
   const navigate = useNavigate();
@@ -349,7 +328,7 @@ export function FavoritesPage() {
           {data.items.map((row) => (
             <div className="fav-item" key={row.id}>
               <span className={`fav-entity-icon fav-entity-icon-${row.entity_type} fav-item-icon`}>
-                {renderEntityIcon(row.entity_type)}
+                <EntityTypeIcon entityType={row.entity_type} fallback="database" />
               </span>
               <div className="fav-item-main">
                 <div className="fav-item-title-row">

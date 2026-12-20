@@ -2,40 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Input, Modal, Spin } from "antd";
 import type { InputRef } from "antd";
-import {
-  BookOutlined,
-  BranchesOutlined,
-  ColumnWidthOutlined,
-  SearchOutlined,
-  TableOutlined,
-  TagsOutlined,
-} from "@ant-design/icons";
+import { SearchOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import { quickSearch } from "../api/search";
 import { QuickSearchItem } from "../api/types";
 import { useCommandPalette } from "../app/commandPaletteValue";
+import { EntityTypeIcon } from "./EntityTypeIcon";
+import { SearchScopeChips } from "./SearchScopeChips";
 import { ENTITY_TYPE_LABELS } from "../utils/metaOptions";
-import {
-  SEARCH_SCOPES,
-  completeScopeKeyword,
-  getSearchScope,
-  parseSearchInput,
-} from "../utils/searchScope";
-
-function renderIcon(type: string) {
-  switch (type) {
-    case "table":
-      return <TableOutlined />;
-    case "column":
-      return <ColumnWidthOutlined />;
-    case "classification":
-      return <TagsOutlined />;
-    case "glossary_term":
-      return <BookOutlined />;
-    default:
-      return <BranchesOutlined />;
-  }
-}
+import { completeScopeKeyword, getSearchScope, parseSearchInput } from "../utils/searchScope";
 
 export function CommandPalette() {
   const { open, setOpen } = useCommandPalette();
@@ -206,27 +181,7 @@ export function CommandPalette() {
             allowClear
           />
           <div className="cmd-scope-bar">
-            <div className="search-scope-chips">
-              <button
-                type="button"
-                className={`search-scope-chip ${!effectiveType ? "search-scope-chip-active" : ""}`}
-                onClick={() => handleScopeClick("")}
-              >
-                全部
-              </button>
-              {SEARCH_SCOPES.map((item) => (
-                <button
-                  key={item.entityType}
-                  type="button"
-                  className={`search-scope-chip ${
-                    effectiveType === item.entityType ? "search-scope-chip-active" : ""
-                  }`}
-                  onClick={() => handleScopeClick(item.entityType)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <SearchScopeChips activeType={effectiveType} onSelect={handleScopeClick} />
             <div className="search-scope-hint">
               {parsed.triggered && activeScope
                 ? `已限定「${activeScope.label}」，仅搜索${activeScope.label}`
@@ -256,7 +211,9 @@ export function CommandPalette() {
                 onMouseEnter={() => setActiveIndex(idx)}
               >
                 <div className="cmd-result-left">
-                  <div className="cmd-result-icon">{renderIcon(item.entity_type)}</div>
+                  <div className="cmd-result-icon">
+                    <EntityTypeIcon entityType={item.entity_type} />
+                  </div>
                   <div>
                     <div className="cmd-result-title-row">
                       <span className="cmd-result-title">{item.title}</span>

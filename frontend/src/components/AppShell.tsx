@@ -79,19 +79,21 @@ export function AppShell({ children }: AppShellProps) {
     setMobileNavOpen(false);
   };
 
-  const renderNavGroups = () =>
+  // 桌面侧栏与移动端抽屉共用导航渲染：桌面折叠时隐藏分组标题与文字，抽屉内始终显示完整文字
+  const renderNavGroups = (options: { collapsed?: boolean; onNavigate: (path: string) => void }) =>
     NAV_GROUPS.map((group) => (
       <div key={group.label} style={{ marginBottom: 12 }}>
-        <div className="app-nav-group-label">{group.label}</div>
+        {options.collapsed ? null : <div className="app-nav-group-label">{group.label}</div>}
         {group.items.map((item) => (
           <button
             key={item.path}
             type="button"
             className={`app-nav-item ${isActive(item.path) ? "app-nav-item-active" : ""}`}
-            onClick={() => go(item.path)}
+            onClick={() => options.onNavigate(item.path)}
+            title={options.collapsed ? item.label : undefined}
           >
             <span className="app-nav-icon">{item.icon}</span>
-            <span className="app-nav-label">{item.label}</span>
+            {options.collapsed ? null : <span className="app-nav-label">{item.label}</span>}
           </button>
         ))}
       </div>
@@ -110,25 +112,7 @@ export function AppShell({ children }: AppShellProps) {
           ) : null}
         </div>
 
-        <nav className="app-sider-nav">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label} style={{ marginBottom: 12 }}>
-              {!collapsed ? <div className="app-nav-group-label">{group.label}</div> : null}
-              {group.items.map((item) => (
-                <button
-                  key={item.path}
-                  type="button"
-                  className={`app-nav-item ${isActive(item.path) ? "app-nav-item-active" : ""}`}
-                  onClick={() => navigate(item.path)}
-                  title={collapsed ? item.label : undefined}
-                >
-                  <span className="app-nav-icon">{item.icon}</span>
-                  {!collapsed ? <span className="app-nav-label">{item.label}</span> : null}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
+        <nav className="app-sider-nav">{renderNavGroups({ collapsed, onNavigate: navigate })}</nav>
 
         <div className="app-sider-footer">
           {!collapsed ? (
@@ -192,7 +176,9 @@ export function AppShell({ children }: AppShellProps) {
         onClose={() => setMobileNavOpen(false)}
         className="app-mobile-nav-drawer"
       >
-        <nav className="app-sider-nav app-mobile-nav-list">{renderNavGroups()}</nav>
+        <nav className="app-sider-nav app-mobile-nav-list">
+          {renderNavGroups({ onNavigate: go })}
+        </nav>
         <div className="app-mobile-nav-footer">
           <span className="ui-muted" style={{ fontSize: 12 }}>
             {user?.display_name || user?.username} ·{" "}

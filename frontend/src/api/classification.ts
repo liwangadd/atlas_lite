@@ -1,5 +1,5 @@
 import { del, get, post, put } from "./requestFactory";
-import { ClassificationRead, EffectiveTagRead, TaggedAssetItem } from "./types";
+import { ClassificationRead, TaggedAssetItem } from "./types";
 
 export function fetchClassifications(): Promise<ClassificationRead[]> {
   return get<ClassificationRead[]>("/classifications");
@@ -27,10 +27,6 @@ export function deleteClassification(id: number): Promise<void> {
 
 export function fetchClassificationAssets(id: number): Promise<TaggedAssetItem[]> {
   return get<TaggedAssetItem[]>(`/classifications/${id}/assets`);
-}
-
-export function fetchEntityTags(entityType: string, entityId: number): Promise<EffectiveTagRead[]> {
-  return get<EffectiveTagRead[]>(`/classifications/entity/${entityType}/${entityId}`);
 }
 
 export function attachTag(payload: {

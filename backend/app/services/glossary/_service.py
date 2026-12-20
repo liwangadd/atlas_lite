@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError, ValidationError, commit_or_conflict, flush_or_conflict
@@ -143,49 +143,87 @@ def _build_linked_assets_map(db: Session, term_ids: List[int]) -> Dict[int, List
     )
     if not links:
         return {}
-    ds_map = {d.id: d.name for d in db.execute(select(DataSource)).scalars().all()}
-    db_map = {d.id: d for d in db.execute(select(DatabaseMeta)).scalars().all()}
-    t_map = {t.id: t for t in db.execute(select(TableMeta)).scalars().all()}
-    c_map = {c.id: c for c in db.execute(select(ColumnMeta)).scalars().all()}
+    # 只按关联记录涉及的 ID 集合回查实体，避免全表加载 18 万字段
+    # （原实现每次列表都要扫完 column_meta）
+    table_ids = {lnk.entity_id for lnk in links if lnk.entity_type == "table"}
+    column_ids = {lnk.entity_id for lnk in links if lnk.entity_type == "column"}
+    c_map: Dict[int, Tuple[int, str]] = {}
+    if column_ids:
+        for cid, tid, cname in db.execute(
+            select(ColumnMeta.id, ColumnMeta.table_id, ColumnMeta.name).where(
+                ColumnMeta.id.in_(column_ids), ColumnMeta.is_deleted.is_(False)
+            )
+        ).all():
+            c_map[cid] = (tid, cname)
+            table_ids.add(tid)
+    t_map: Dict[int, Tuple[str, int]] = {}
+    if table_ids:
+        for tid, tname, db_id in db.execute(
+            select(TableMeta.id, TableMeta.name, TableMeta.database_id).where(
+                TableMeta.id.in_(table_ids), TableMeta.is_deleted.is_(False)
+            )
+        ).all():
+            t_map[tid] = (tname, db_id)
+    db_ids = {v[1] for v in t_map.values()}
+    db_map: Dict[int, Tuple[str, int]] = {}
+    if db_ids:
+        for did, dname, ds_id in db.execute(
+            select(DatabaseMeta.id, DatabaseMeta.name, DatabaseMeta.data_source_id).where(
+                DatabaseMeta.id.in_(db_ids), DatabaseMeta.is_deleted.is_(False)
+            )
+        ).all():
+            db_map[did] = (dname, ds_id)
+    ds_ids = {v[1] for v in db_map.values()}
+    ds_map: Dict[int, str] = {}
+    if ds_ids:
+        for dsid, dsname in db.execute(
+            select(DataSource.id, DataSource.name).where(
+                DataSource.id.in_(ds_ids), DataSource.is_deleted.is_(False)
+            )
+        ).all():
+            ds_map[dsid] = dsname
 
     out: Dict[int, List[LinkedAssetRead]] = {}
     for lnk in links:
         if lnk.entity_type == "table":
-            t = t_map.get(lnk.entity_id)
-            if t is None:
+            tinfo = t_map.get(lnk.entity_id)
+            if tinfo is None:
                 continue
-            dm = db_map.get(t.database_id)
+            tname, db_id = tinfo
+            dinfo = db_map.get(db_id)
             out.setdefault(lnk.term_id, []).append(
                 LinkedAssetRead(
                     link_id=lnk.id,
                     entity_type="table",
-                    entity_id=t.id,
-                    entity_name=t.name,
-                    table_id=t.id,
-                    table_name=t.name,
-                    database_name=dm.name if dm else "",
-                    data_source_name=ds_map.get(dm.data_source_id, "") if dm else "",
+                    entity_id=lnk.entity_id,
+                    entity_name=tname,
+                    table_id=lnk.entity_id,
+                    table_name=tname,
+                    database_name=dinfo[0] if dinfo else "",
+                    data_source_name=ds_map.get(dinfo[1], "") if dinfo else "",
                     created_by=lnk.created_by,
                 )
             )
         elif lnk.entity_type == "column":
-            c = c_map.get(lnk.entity_id)
-            if c is None:
+            cinfo = c_map.get(lnk.entity_id)
+            if cinfo is None:
                 continue
-            t = t_map.get(c.table_id)
-            if t is None:
+            tid, cname = cinfo
+            tinfo = t_map.get(tid)
+            if tinfo is None:
                 continue
-            dm = db_map.get(t.database_id)
+            tname, db_id = tinfo
+            dinfo = db_map.get(db_id)
             out.setdefault(lnk.term_id, []).append(
                 LinkedAssetRead(
                     link_id=lnk.id,
                     entity_type="column",
-                    entity_id=c.id,
-                    entity_name=f"{t.name}.{c.name}",
-                    table_id=t.id,
-                    table_name=t.name,
-                    database_name=dm.name if dm else "",
-                    data_source_name=ds_map.get(dm.data_source_id, "") if dm else "",
+                    entity_id=lnk.entity_id,
+                    entity_name=f"{tname}.{cname}",
+                    table_id=tid,
+                    table_name=tname,
+                    database_name=dinfo[0] if dinfo else "",
+                    data_source_name=ds_map.get(dinfo[1], "") if dinfo else "",
                     created_by=lnk.created_by,
                 )
             )
@@ -405,6 +443,62 @@ def get_terms_map_by_entities(
                 category_name=cat_map.get(t.category_id, ""),
                 abbreviation=t.abbreviation,
                 link_id=lnk.id,
+            )
+        )
+    return out
+
+
+def get_terms_map_for_entities(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_ids: Sequence[int],
+) -> Dict[Tuple[str, int], List[GlossaryTermBrief]]:
+    """仅查询指定实体集合的术语关联，供分页列表/详情页按需装配。"""
+    ids = [int(i) for i in entity_ids]
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(
+            EntityTermLink.entity_type,
+            EntityTermLink.entity_id,
+            EntityTermLink.id,
+            GlossaryTerm.id,
+            GlossaryTerm.name,
+            GlossaryTerm.category_id,
+            GlossaryTerm.abbreviation,
+            GlossaryCategory.name,
+        )
+        .select_from(EntityTermLink)
+        .join(GlossaryTerm, GlossaryTerm.id == EntityTermLink.term_id)
+        .outerjoin(GlossaryCategory, GlossaryCategory.id == GlossaryTerm.category_id)
+        .where(
+            EntityTermLink.entity_type == entity_type,
+            EntityTermLink.entity_id.in_(ids),
+            GlossaryTerm.is_deleted.is_(False),
+            or_(GlossaryCategory.id.is_(None), GlossaryCategory.is_deleted.is_(False)),
+        )
+        .order_by(EntityTermLink.id.asc())
+    ).all()
+    out: Dict[Tuple[str, int], List[GlossaryTermBrief]] = {}
+    for (
+        link_entity_type,
+        link_entity_id,
+        link_id,
+        term_id,
+        term_name,
+        category_id,
+        abbreviation,
+        category_name,
+    ) in rows:
+        out.setdefault((link_entity_type, link_entity_id), []).append(
+            GlossaryTermBrief(
+                id=term_id,
+                name=term_name,
+                category_id=category_id,
+                category_name=category_name or "",
+                abbreviation=abbreviation,
+                link_id=link_id,
             )
         )
     return out

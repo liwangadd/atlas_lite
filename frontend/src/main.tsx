@@ -14,7 +14,6 @@ import "./styles/base.css";
 import "./styles/layout.css";
 import "./styles/ui-kit.css";
 import "./styles/pages/catalog.css";
-import "./styles/pages/dashboard.css";
 import "./styles/pages/login.css";
 import "./styles/pages/modules.css";
 import "./styles/pages/search.css";

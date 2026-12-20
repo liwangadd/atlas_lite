@@ -5,7 +5,6 @@ import {
   BookOutlined,
   BranchesOutlined,
   CloudUploadOutlined,
-  DashboardOutlined,
   DatabaseOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
@@ -28,7 +27,6 @@ const NAV_GROUPS = [
   {
     label: "发现与探索",
     items: [
-      { path: "/", label: "概览工作台", icon: <DashboardOutlined /> },
       { path: "/catalog", label: "资产目录", icon: <DatabaseOutlined /> },
       { path: "/search", label: "全局搜索", icon: <SearchOutlined /> },
       { path: "/lineage", label: "数据血缘", icon: <BranchesOutlined /> },
@@ -59,7 +57,6 @@ export function AppShell({ children }: AppShellProps) {
   const { setOpen } = useCommandPalette();
 
   const isActive = (path: string) => {
-    if (path === "/") return location.pathname === "/";
     if (path === "/catalog" && location.pathname.startsWith("/tables/")) return true;
     return location.pathname.startsWith(path);
   };
@@ -79,12 +76,12 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="app-shell">
       <aside className={`app-sider ${collapsed ? "app-sider-collapsed" : ""}`}>
-        <div className="app-brand" onClick={() => navigate("/")}>
+        <div className="app-brand" onClick={() => navigate("/catalog")}>
           <div className="app-brand-mark">A</div>
           {!collapsed ? (
             <div className="app-brand-text">
               <span className="app-brand-title">Atlas Lite</span>
-              <span className="app-brand-sub">数据库元数据目录</span>
+              <span className="app-brand-sub">元数据目录</span>
             </div>
           ) : null}
         </div>

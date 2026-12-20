@@ -20,7 +20,7 @@ export function LoginPage() {
       await login(username, password);
       msg.success("登录成功");
       const from = (location.state as { from?: { pathname: string; search: string } } | null)?.from;
-      navigate(from ? `${from.pathname}${from.search}` : "/", { replace: true });
+      navigate(from ? `${from.pathname}${from.search}` : "/catalog", { replace: true });
     } catch (err) {
       msg.error(getErrorMessage(err, "登录失败"));
     } finally {

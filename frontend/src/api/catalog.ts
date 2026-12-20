@@ -3,17 +3,12 @@ import {
   CatalogTreeNode,
   ColumnCreatePayload,
   ColumnRead,
-  DashboardStatsRead,
   DataSourceRead,
   DatabaseRead,
   PaginationPage,
   TableDetailRead,
   TableListItem,
 } from "./types";
-
-export function fetchDashboardStats(): Promise<DashboardStatsRead> {
-  return get<DashboardStatsRead>("/dashboard/stats");
-}
 
 export function fetchCatalogTree(): Promise<CatalogTreeNode[]> {
   return get<CatalogTreeNode[]>("/catalog/tree");

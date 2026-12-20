@@ -7,11 +7,8 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError, ValidationError, commit_or_conflict, flush_or_conflict
-from app.models.audit import AuditLog
-from app.models.classification import Classification
 from app.models.datasource import DatabaseMeta, DataSource
-from app.models.glossary import GlossaryTerm
-from app.models.lineage import LineageEdge, LineageProcess
+from app.models.lineage import LineageEdge
 from app.models.table_meta import ColumnMeta, TableMeta
 from app.models.user_pref import FavoriteAsset
 from app.schemas.datasource import (
@@ -27,7 +24,6 @@ from app.schemas.table_meta import (
     ColumnCreate,
     ColumnRead,
     ColumnUpdate,
-    DashboardStatsRead,
     TableCreate,
     TableDetailRead,
     TableListItem,
@@ -841,116 +837,3 @@ def delete_column(db: Session, col_id: int) -> None:
         summary=f"删除字段「{label}」",
     )
     db.commit()
-
-
-# ── 工作台概览统计 ──────────────────────────────────────────
-
-def get_dashboard_stats(db: Session, *, user_id: Optional[int] = None) -> DashboardStatsRead:
-    ds_rows = db.execute(select(DataSource)).scalars().all()
-    db_rows = db.execute(select(DatabaseMeta)).scalars().all()
-    t_rows = db.execute(select(TableMeta)).scalars().all()
-    col_cnt = int(db.execute(select(func.count()).select_from(ColumnMeta)).scalar_one())
-    cls_cnt = int(db.execute(select(func.count()).select_from(Classification)).scalar_one())
-    proc_cnt = int(db.execute(select(func.count()).select_from(LineageProcess)).scalar_one())
-    term_cnt = int(db.execute(select(func.count()).select_from(GlossaryTerm)).scalar_one())
-
-    _, tags_by_table = compute_table_tag_ids_map(db)
-    tagged_tables = sum(
-        1 for t in t_rows if any(not tg.blocked for tg in tags_by_table.get(t.id, []))
-    )
-    described_tables = sum(1 for t in t_rows if t.description and t.description.strip())
-
-    # 数据源类型分布
-    ds_map = {d.id: d for d in ds_rows}
-    db_map = {d.id: d for d in db_rows}
-    type_counter: Counter = Counter()
-    for t in t_rows:
-        dm = db_map.get(t.database_id)
-        ds = ds_map.get(dm.data_source_id) if dm else None
-        type_counter[ds.source_type if ds else "other"] += 1
-    src_dist = [{"source_type": k, "count": v} for k, v in type_counter.most_common()]
-
-    # 高频标签
-    tag_counter: Counter = Counter()
-    tag_colors: Dict[str, str] = {}
-    for tags in tags_by_table.values():
-        for tg in tags:
-            if tg.blocked:
-                continue
-            tag_counter[tg.classification_name] += 1
-            tag_colors[tg.classification_name] = tg.color
-    top_tags = [
-        {"name": name, "count": cnt, "color": tag_colors.get(name, "blue")}
-        for name, cnt in tag_counter.most_common(8)
-    ]
-
-    # 最近审计
-    audits = (
-        db.execute(select(AuditLog).order_by(desc(AuditLog.created_at), desc(AuditLog.id)).limit(8))
-        .scalars()
-        .all()
-    )
-    recent_audits = [
-        {
-            "id": a.id,
-            "actor_name": a.actor_name,
-            "action": a.action,
-            "entity_type": a.entity_type,
-            "entity_id": a.entity_id,
-            "entity_label": a.entity_label,
-            "summary": a.summary,
-            "created_at": a.created_at.isoformat() if a.created_at else "",
-        }
-        for a in audits
-    ]
-
-    # 收藏表
-    fav_tables: List[TableListItem] = []
-    if user_id is not None:
-        fav_ids = list(
-            db.execute(
-                select(FavoriteAsset.entity_id).where(
-                    FavoriteAsset.user_id == user_id,
-                    FavoriteAsset.entity_type == "table",
-                )
-            )
-            .scalars()
-            .all()
-        )
-        if fav_ids:
-            col_counts = dict(
-                db.execute(
-                    select(ColumnMeta.table_id, func.count()).group_by(ColumnMeta.table_id)
-                ).all()
-            )
-            terms_map = get_terms_map_by_entities(db)
-            fav_set = set(fav_ids)
-            for t in t_rows:
-                if t.id in fav_set:
-                    fav_tables.append(
-                        _build_table_list_item(
-                            t,
-                            db_map=db_map,
-                            ds_map=ds_map,
-                            col_counts=col_counts,
-                            tags_by_table=tags_by_table,
-                            terms_map=terms_map,
-                            fav_table_ids=fav_set,
-                        )
-                    )
-
-    return DashboardStatsRead(
-        data_source_count=len(ds_rows),
-        database_count=len(db_rows),
-        table_count=len(t_rows),
-        column_count=col_cnt,
-        classification_count=cls_cnt,
-        lineage_process_count=proc_cnt,
-        glossary_term_count=term_cnt,
-        tagged_table_count=tagged_tables,
-        described_table_count=described_tables,
-        source_type_distribution=src_dist,
-        top_tags=top_tags,
-        recent_audits=recent_audits,
-        favorite_tables=fav_tables,
-    )

@@ -154,30 +154,6 @@ export interface TableDetailRead extends TableListItem {
   created_at: string;
 }
 
-export interface DashboardStatsRead {
-  data_source_count: number;
-  database_count: number;
-  table_count: number;
-  classification_count: number;
-  lineage_process_count: number;
-  glossary_term_count: number;
-  tagged_table_count: number;
-  described_table_count: number;
-  source_type_distribution: Array<{ source_type: string; count: number }>;
-  top_tags: Array<{ name: string; count: number; color: string }>;
-  recent_audits: Array<{
-    id: number;
-    actor_name: string;
-    action: string;
-    entity_type: string;
-    entity_id?: number | null;
-    entity_label?: string | null;
-    summary?: string | null;
-    created_at: string;
-  }>;
-  favorite_tables: TableListItem[];
-}
-
 export interface ClassificationRead {
   id: number;
   name: string;

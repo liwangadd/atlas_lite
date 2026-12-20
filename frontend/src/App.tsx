@@ -6,9 +6,6 @@ import { AppShell } from "./components/AppShell";
 import { PageLoading } from "./components/Loading";
 
 // 路由级懒加载：首屏只加载当前路由对应页面的 chunk
-const DashboardPage = lazy(() =>
-  import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })),
-);
 const CatalogPage = lazy(() =>
   import("./pages/CatalogPage").then((m) => ({ default: m.CatalogPage })),
 );
@@ -58,7 +55,7 @@ function LoginRoute() {
   if (loading) return <PageLoading />;
   if (user) {
     const from = (location.state as { from?: Location } | null)?.from;
-    const target = from ? `${from.pathname}${from.search}` : "/";
+    const target = from ? `${from.pathname}${from.search}` : "/catalog";
     return <Navigate to={target} replace />;
   }
   return (
@@ -74,7 +71,7 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginRoute />} />
         <Route element={<ProtectedLayout />}>
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/" element={<Navigate to="/catalog" replace />} />
           <Route path="/catalog" element={<CatalogPage />} />
           <Route path="/tables/:id" element={<TableDetailPage />} />
           <Route path="/search" element={<SearchPage />} />
@@ -85,7 +82,7 @@ export function App() {
           <Route path="/favorites" element={<FavoritesPage />} />
           <Route path="/audit" element={<AuditPage />} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/catalog" replace />} />
       </Routes>
     </CommandPaletteProvider>
   );

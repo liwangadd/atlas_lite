@@ -119,19 +119,3 @@ class TableDetailRead(TableListItem):
     upstream_count: int = 0
     downstream_count: int = 0
     created_at: datetime
-
-
-class DashboardStatsRead(BaseModel):
-    data_source_count: int
-    database_count: int
-    table_count: int
-    column_count: int
-    classification_count: int
-    lineage_process_count: int
-    glossary_term_count: int
-    tagged_table_count: int
-    described_table_count: int
-    source_type_distribution: List[Dict[str, Any]]
-    top_tags: List[Dict[str, Any]]
-    recent_audits: List[Dict[str, Any]]
-    favorite_tables: List[TableListItem]

@@ -5,7 +5,6 @@ from app.api.v1 import (
     auth,
     catalog,
     classification,
-    dashboard,
     glossary,
     ingestion,
     lineage,
@@ -15,7 +14,6 @@ from app.api.v1 import (
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
-api_router.include_router(dashboard.router)
 api_router.include_router(catalog.router)
 api_router.include_router(classification.router)
 api_router.include_router(lineage.router)

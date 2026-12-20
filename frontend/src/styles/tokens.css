@@ -1,80 +1,83 @@
 /* ============================================================================
- * Atlas Lite 设计令牌（Design Tokens）
+ * Atlas Lite 设计令牌（Design Tokens）· Atlas Design System v2
  * ----------------------------------------------------------------------------
  * 权威出处：本文件。所有色值、字号、圆角、阴影、动效时长只在本文件定义。
- * 视觉方向：现代 Data Catalog 工作台（浅色极简、高信息密度、柔和边框）。
+ * 视觉方向：精致化升级 · 克制专业（Indigo 主色的现代 Data Catalog 工作台）。
  * 兼容基线：Chrome 83 + Ant Design 4.24.16。
+ *
+ * 令牌名保持 --ui-* 与 1-10 层级语义不变，仅升级色值与尺度，
+ * 使全部引用点自动获得 v2 视觉，无需改动任何业务逻辑。
  * ==========================================================================*/
 
 :root {
-  /* ---- 品牌色阶（现代靛蓝，主色 6/7 均满足清晰识别与文字 AA 对比） ---- */
-  --ui-brand-1: #eff6ff;
-  --ui-brand-2: #dbeafe;
-  --ui-brand-3: #bfdbfe;
-  --ui-brand-4: #93c5fd;
-  --ui-brand-5: #3b82f6;
-  --ui-brand-6: #2563eb;
-  --ui-brand-7: #1d4ed8;
-  --ui-brand-8: #1e40af;
-  --ui-brand-9: #1e3a8a;
-  --ui-brand-10: #172554;
+  /* ---- 品牌色阶（Indigo，主色 6 / 深色 7 均满足文字 AA 对比） ---- */
+  --ui-brand-1: #eef2ff; /* indigo-50  选中浅底 */
+  --ui-brand-2: #e0e7ff; /* indigo-100 浅底 / focus ring */
+  --ui-brand-3: #c7d2fe; /* indigo-200 描边 */
+  --ui-brand-4: #a5b4fc; /* indigo-300 描边 / hover */
+  --ui-brand-5: #6366f1; /* indigo-400 强调 / KPI 指示条 / 图表 */
+  --ui-brand-6: #4f46e5; /* indigo-500 主色（白字 6.3:1，AA 达标） */
+  --ui-brand-7: #4338ca; /* indigo-600 悬停加深 / 文字链接 */
+  --ui-brand-8: #3730a3; /* indigo-700 深底 */
+  --ui-brand-9: #312e81; /* indigo-800 深底 */
+  --ui-brand-10: #1e1b4b; /* indigo-900 最深（登录渐变） */
 
   /* ---- 中性文字色阶（WCAG AA 达标） ---- */
-  --ui-text-1: #0f172a;
-  --ui-text-2: #334155;
+  --ui-text-1: #0b1021;
+  --ui-text-2: #18203a;
   --ui-text-3: #475569;
   --ui-text-4: #64748b;
   --ui-text-disabled: #94a3b8;
   --ui-text-inverse: #ffffff;
 
   /* ---- 中性表面与描边 ---- */
-  --ui-bg-page: #f6f8fb;
+  --ui-bg-page: #f4f6fb;
   --ui-bg-container: #ffffff;
   --ui-bg-elevated: #ffffff;
   --ui-bg-sunken: #f8fafc;
   --ui-bg-hover: #f1f5f9;
-  --ui-bg-selected: #eff6ff;
-  --ui-bg-mask: rgba(15, 23, 42, 0.45);
-  --ui-border: #e5e7eb;
-  --ui-border-strong: #cbd5e1;
+  --ui-bg-selected: #eef2ff;
+  --ui-bg-mask: rgba(11, 16, 33, 0.44);
+  --ui-border: #e6e9f1;
+  --ui-border-strong: #d5dbe8;
   --ui-border-control: #cbd5e1;
 
-  /* ---- 侧栏（现代浅白工作台侧栏，极简高雅） ---- */
+  /* ---- 侧栏（浅白工作台侧栏，极简高雅） ---- */
   --ui-sider-bg: #ffffff;
-  --ui-sider-border: #e5e7eb;
+  --ui-sider-border: #e6e9f1;
   --ui-sider-text: #334155;
-  --ui-sider-text-active: #1d4ed8;
-  --ui-sider-bg-active: #eff6ff;
+  --ui-sider-text-active: #4338ca;
+  --ui-sider-bg-active: #eef2ff;
 
-  /* ---- 语义色 ---- */
-  --ui-success: #16a34a;
+  /* ---- 语义色（浅底 + 深字 + 描边，满足 WCAG AA） ---- */
+  --ui-success: #15803d;
   --ui-success-bg: #f0fdf4;
   --ui-success-border: #bbf7d0;
-  --ui-success-text: #166534;
+  --ui-success-text: #15803d;
 
-  --ui-warning: #d97706;
+  --ui-warning: #b45309;
   --ui-warning-bg: #fffbeb;
   --ui-warning-border: #fde68a;
   --ui-warning-text: #92400e;
 
-  --ui-danger: #dc2626;
+  --ui-danger: #b91c1c;
   --ui-danger-bg: #fef2f2;
   --ui-danger-border: #fecaca;
   --ui-danger-text: #991b1b;
 
-  --ui-info: #2563eb;
-  --ui-info-bg: #eff6ff;
-  --ui-info-border: #bfdbfe;
-  --ui-info-text: #1e40af;
+  --ui-info: #4f46e5;
+  --ui-info-bg: #eef2ff;
+  --ui-info-border: #c7d2fe;
+  --ui-info-text: #4338ca;
 
   --ui-neutral-bg: #f1f5f9;
   --ui-neutral-border: #e2e8f0;
   --ui-neutral-text: #334155;
 
   /* ---- 分类标签色板（高对比 AA 组合） ---- */
-  --ui-tag-blue-bg: #eff6ff;
-  --ui-tag-blue-border: #bfdbfe;
-  --ui-tag-blue-text: #1e40af;
+  --ui-tag-blue-bg: #eef2ff;
+  --ui-tag-blue-border: #c7d2fe;
+  --ui-tag-blue-text: #3730a3;
 
   --ui-tag-red-bg: #fef2f2;
   --ui-tag-red-border: #fecaca;
@@ -108,15 +111,15 @@
   --ui-canvas-bg: #f8fafc;
   --ui-canvas-dot: #cbd5e1;
   --ui-edge-stroke: #94a3b8;
-  --ui-edge-active: #2563eb;
+  --ui-edge-active: #4f46e5;
   --ui-edge-dim: #e2e8f0;
-  --ui-node-table-accent: #2563eb;
+  --ui-node-table-accent: #4f46e5;
   --ui-node-process-accent: #7c3aed;
-  --ui-node-center-bg: #eff6ff;
-  --ui-node-center-border: #2563eb;
+  --ui-node-center-bg: #eef2ff;
+  --ui-node-center-border: #4f46e5;
 
-  /* ---- 登录页品牌渐变 ---- */
-  --ui-login-gradient: linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #1d4ed8 100%);
+  /* ---- 登录页品牌渐变（最浅端仍为深靛，白字对比度充足） ---- */
+  --ui-login-gradient: linear-gradient(150deg, #0f1430 0%, #1e1b4b 50%, #3730a3 100%);
   --ui-login-deco-a: rgba(255, 255, 255, 0.07);
   --ui-login-deco-b: rgba(147, 197, 253, 0.14);
 
@@ -126,9 +129,9 @@
 
   /* ---- 字体 ---- */
   --ui-font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --ui-font-family-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  --ui-font-family-mono: ui-monospace, "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
 
   --ui-font-size-2xs: 11px;
   --ui-font-size-xs: 12px;
@@ -143,39 +146,41 @@
   --ui-font-weight-regular: 400;
   --ui-font-weight-medium: 500;
   --ui-font-weight-semibold: 600;
-  --ui-font-weight-bold: 700;
+  --ui-font-weight-bold: 800;
 
   --ui-line-height-tight: 1.25;
-  --ui-line-height-base: 1.57;
+  --ui-line-height-base: 1.55;
 
-  /* ---- 间距 ---- */
+  /* ---- 间距（4px 基准） ---- */
   --ui-space-1: 4px;
   --ui-space-1-5: 6px;
   --ui-space-2: 8px;
   --ui-space-2-5: 10px;
   --ui-space-3: 12px;
+  --ui-space-3-5: 14px;
   --ui-space-4: 16px;
   --ui-space-5: 20px;
   --ui-space-6: 24px;
   --ui-space-8: 32px;
 
-  /* ---- 圆角 ---- */
-  --ui-radius-xs: 3px;
-  --ui-radius-sm: 5px;
-  --ui-radius-md: 8px;
-  --ui-radius-lg: 12px;
+  /* ---- 圆角（原型 v2 尺度） ---- */
+  --ui-radius-xs: 4px;
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 9px;
+  --ui-radius-lg: 13px;
+  --ui-radius-xl: 18px;
   --ui-radius-pill: 999px;
 
-  /* ---- 阴影 ---- */
-  --ui-shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
-  --ui-shadow-1: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
-  --ui-shadow-2: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+  /* ---- 阴影（三级，克制柔和） ---- */
+  --ui-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --ui-shadow-1: 0 1px 3px rgba(16, 24, 40, 0.06), 0 4px 12px -4px rgba(16, 24, 40, 0.1);
+  --ui-shadow-2: 0 12px 32px -8px rgba(16, 24, 40, 0.2), 0 4px 10px -4px rgba(16, 24, 40, 0.08);
 
-  /* ---- 动效 ---- */
+  /* ---- 动效（指数缓动，克制时长） ---- */
   --ui-motion-fast: 150ms;
   --ui-motion-base: 220ms;
   --ui-motion-skeleton: 1400ms;
-  --ui-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* ---- 布局尺寸 ---- */
   --ui-sider-w: 228px;

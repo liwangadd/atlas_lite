@@ -37,7 +37,7 @@
   width: 30px;
   height: 30px;
   border-radius: var(--ui-radius-md);
-  background: var(--ui-brand-6);
+  background: linear-gradient(135deg, var(--ui-brand-4), var(--ui-brand-7));
   color: var(--ui-text-inverse);
   display: flex;
   align-items: center;
@@ -45,6 +45,9 @@
   font-size: var(--ui-font-size-md);
   font-weight: var(--ui-font-weight-bold);
   flex-shrink: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    var(--ui-shadow-sm);
 }
 
 .app-brand-text {
@@ -84,6 +87,7 @@
 }
 
 .app-nav-item {
+  position: relative;
   width: 100%;
   border: 0;
   background: transparent;
@@ -100,6 +104,18 @@
   transition:
     background var(--ui-motion-fast) var(--ui-ease),
     color var(--ui-motion-fast) var(--ui-ease);
+}
+
+/* 选中态左侧 3px 品牌指示条：与 KPI 卡的指示条语言统一 */
+.app-nav-item-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-brand-6);
 }
 
 .app-nav-item:hover {
@@ -123,6 +139,16 @@
   justify-content: center;
   padding-left: 0;
   padding-right: 0;
+}
+
+/* 折叠态指示条改为顶部短横，避免压在居中图标上 */
+.app-sider-collapsed .app-nav-item-active::before {
+  left: 50%;
+  top: 0;
+  bottom: auto;
+  width: 18px;
+  height: 3px;
+  transform: translateX(-50%);
 }
 
 .app-sider-collapsed .app-brand {
@@ -214,6 +240,7 @@
   border-color: var(--ui-brand-4);
   background: var(--ui-bg-container);
   color: var(--ui-text-2);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .app-cmd-trigger-left {
@@ -258,6 +285,14 @@
   background: var(--ui-bg-hover);
 }
 
+/* 渐变头像：色阶内渐变，白色首字符对比度充足 */
+.app-user-avatar {
+  background: linear-gradient(135deg, var(--ui-brand-4), var(--ui-brand-7)) !important;
+  color: var(--ui-text-inverse);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
 .app-user-meta {
   margin-left: var(--ui-space-2);
   display: flex;
@@ -282,4 +317,100 @@
   max-width: var(--ui-content-max);
   width: 100%;
   margin: 0 auto;
+}
+
+/* 移动端导航触发按钮：桌面隐藏，窄屏由顶栏显示 */
+.app-mobile-nav-trigger {
+  display: none;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-bg-container);
+  color: var(--ui-text-2);
+  font-size: var(--ui-font-size-lg);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-right: var(--ui-space-2);
+}
+
+.app-mobile-nav-drawer .ant-drawer-body {
+  padding: var(--ui-space-3) var(--ui-space-2);
+  display: flex;
+  flex-direction: column;
+}
+
+.app-mobile-nav-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.app-mobile-nav-footer {
+  display: flex;
+  flex-direction: column;
+  padding: var(--ui-space-3) var(--ui-space-2-5) 0;
+  border-top: 1px solid var(--ui-border);
+}
+
+.app-mobile-nav-footer > * + * {
+  margin-top: var(--ui-space-2);
+}
+
+/* ---------- 移动端骨架 ---------- */
+@media (max-width: 768px) {
+  .app-sider {
+    display: none;
+  }
+
+  .app-main {
+    margin-left: 0;
+  }
+
+  .app-mobile-nav-trigger {
+    display: inline-flex;
+  }
+
+  .app-topbar {
+    padding: 0 var(--ui-space-3);
+  }
+
+  .app-topbar-left {
+    max-width: none;
+    min-width: 0;
+  }
+
+  .app-cmd-trigger {
+    min-width: 0;
+  }
+
+  .app-kbd {
+    display: none;
+  }
+
+  .app-content {
+    padding: var(--ui-space-4) var(--ui-space-3) var(--ui-space-6);
+  }
+}
+
+@media (max-width: 480px) {
+  .app-topbar-right .ant-tag {
+    display: none;
+  }
+
+  .app-topbar-right .app-user-meta {
+    display: none;
+  }
+
+  .app-cmd-trigger-left {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .app-cmd-trigger-left > span:not(.anticon) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }

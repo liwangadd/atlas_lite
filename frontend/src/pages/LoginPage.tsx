@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Button, Form, Input } from "antd";
-import { LockOutlined, UserOutlined } from "@ant-design/icons";
+import {
+  ApartmentOutlined,
+  CloudUploadOutlined,
+  DatabaseOutlined,
+  LockOutlined,
+  SearchOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../app/authContextValue";
 import { useMessageApi } from "../hooks/useMessageApi";
@@ -49,10 +56,30 @@ export function LoginPage() {
             统一管理数据源、库表字段、分级分类标签与双通道传播、表级血缘图、业务术语表与变更审计。
           </p>
           <div className="login-feature-list">
-            <div className="login-feature-item">目录树与内联字段编辑</div>
-            <div className="login-feature-item">Cmd/Ctrl+K 多维全局检索</div>
-            <div className="login-feature-item">SVG + dagre 交互式血缘图</div>
-            <div className="login-feature-item">DDL 一键解析与批量导入导出</div>
+            <div className="login-feature-item">
+              <span className="login-feature-icon">
+                <DatabaseOutlined />
+              </span>
+              目录树与内联字段编辑
+            </div>
+            <div className="login-feature-item">
+              <span className="login-feature-icon">
+                <SearchOutlined />
+              </span>
+              Cmd/Ctrl+K 多维全局检索
+            </div>
+            <div className="login-feature-item">
+              <span className="login-feature-icon">
+                <ApartmentOutlined />
+              </span>
+              SVG + dagre 交互式血缘图
+            </div>
+            <div className="login-feature-item">
+              <span className="login-feature-icon">
+                <CloudUploadOutlined />
+              </span>
+              DDL 一键解析与批量导入导出
+            </div>
           </div>
         </div>
 

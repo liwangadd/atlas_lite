@@ -31,12 +31,7 @@
   font-weight: var(--ui-font-weight-bold);
   color: var(--ui-text-1);
   line-height: var(--ui-line-height-tight);
-}
-
-.page-subtitle {
-  margin: var(--ui-space-1) 0 0;
-  font-size: var(--ui-font-size-sm);
-  color: var(--ui-text-4);
+  letter-spacing: -0.025em;
 }
 
 .page-actions {
@@ -77,6 +72,12 @@
 
 .ui-muted {
   color: var(--ui-text-4);
+}
+
+.ui-section-label {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  font-weight: var(--ui-font-weight-medium);
 }
 
 .ui-tag-flow {
@@ -191,13 +192,31 @@
   padding: var(--ui-space-8) var(--ui-space-4);
   text-align: center;
   color: var(--ui-text-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 教育型空态图标：靛蓝浅底圆角容器，与原型 .empty .ei 一致 */
+.page-empty-box > .anticon:first-child {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-brand-1);
+  color: var(--ui-brand-5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  margin-bottom: var(--ui-space-3);
 }
 
 .page-empty-title {
-  margin: var(--ui-space-2) 0 var(--ui-space-1);
+  margin: 0 0 var(--ui-space-1);
   font-size: var(--ui-font-size-md);
   color: var(--ui-text-2);
-  font-weight: var(--ui-font-weight-medium);
+  font-weight: var(--ui-font-weight-semibold);
 }
 
 .cmd-modal-input {
@@ -251,6 +270,94 @@
 .cmd-result-sub {
   font-size: var(--ui-font-size-xs);
   color: var(--ui-text-4);
+}
+
+.cmd-result-item-active,
+.cmd-result-item-active:hover {
+  background: var(--ui-brand-1);
+}
+
+/* 命令面板类型筛选区（与全局搜索页共用 .search-scope-* 类） */
+.cmd-scope-bar {
+  margin-top: var(--ui-space-2-5);
+}
+
+.cmd-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--ui-space-2-5);
+  padding-top: var(--ui-space-2);
+  border-top: 1px solid var(--ui-border);
+}
+
+.cmd-footer-hint {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+}
+
+.cmd-footer-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-brand-7);
+  cursor: pointer;
+}
+
+.cmd-footer-link:hover {
+  text-decoration: underline;
+}
+
+/* 类型限定芯片与提示（Alfred 风格前缀：表 订单 / table:订单） */
+.search-scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-right: calc(-1 * var(--ui-space-1-5));
+  margin-bottom: calc(-1 * var(--ui-space-1-5));
+}
+
+.search-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--ui-space-2-5);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-bg-container);
+  color: var(--ui-text-3);
+  font-family: inherit;
+  font-size: var(--ui-font-size-xs);
+  line-height: 20px;
+  cursor: pointer;
+  margin-right: var(--ui-space-1-5);
+  margin-bottom: var(--ui-space-1-5);
+  transition:
+    background var(--ui-motion-fast) var(--ui-ease),
+    border-color var(--ui-motion-fast) var(--ui-ease),
+    color var(--ui-motion-fast) var(--ui-ease);
+}
+
+.search-scope-chip:hover {
+  border-color: var(--ui-brand-4);
+  background: var(--ui-brand-1);
+  color: var(--ui-brand-7);
+}
+
+.search-scope-chip-active,
+.search-scope-chip-active:hover {
+  border-color: var(--ui-brand-3);
+  background: var(--ui-brand-1);
+  color: var(--ui-brand-7);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.search-scope-hint {
+  margin-top: var(--ui-space-2);
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  line-height: var(--ui-line-height-base);
 }
 
 .audit-diff-list > * + * {
@@ -659,4 +766,21 @@
 
 .expandable-text-toggle:hover {
   text-decoration: underline;
+}
+
+/* ---------- 移动端页头：标题与操作区纵向堆叠，按钮换行 ---------- */
+@media (max-width: 768px) {
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .page-actions {
+    flex-wrap: wrap;
+  }
+
+  .page-actions > * {
+    margin-left: 0;
+    margin-right: var(--ui-space-2);
+  }
 }

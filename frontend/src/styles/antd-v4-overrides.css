@@ -1,4 +1,14 @@
-/* Ant Design 4.24.16 现代风格覆写层（放在 layer 最末尾） */
+/* Ant Design 4.24.16 覆写层（Atlas DS v2 · 放在 layer 最末尾）
+ * 全部色值/圆角/间距只引用令牌；hover 一律沿色阶加深而非提亮，
+ * 避免实底按钮文字对比度跌破 WCAG AA。
+ */
+
+/* ---- 点击波纹：antd 静态写死在 html 上，需在此覆盖 ---- */
+html {
+  --antd-wave-shadow-color: var(--ui-brand-6);
+}
+
+/* ---- 按钮 ---- */
 .ant-btn {
   border-radius: var(--ui-radius-md);
   font-weight: var(--ui-font-weight-medium);
@@ -10,12 +20,22 @@
   box-shadow: var(--ui-shadow-sm);
 }
 
+/* 实底按钮 hover/focus 用色阶加深（--brand-7），保证白字对比度不下降 */
 .ant-btn-primary:hover,
 .ant-btn-primary:focus {
   background: var(--ui-brand-7);
   border-color: var(--ui-brand-7);
 }
 
+/* v4.24 不存在 .ant-btn-default 类：默认按钮反向排除，避免误伤 danger/link/text */
+.ant-btn:not(.ant-btn-primary):not(.ant-btn-link):not(.ant-btn-text):not(.ant-btn-dangerous):not(
+    .ant-btn-background-ghost
+  ):hover {
+  border-color: var(--ui-brand-5);
+  color: var(--ui-brand-7);
+}
+
+/* ---- 表单控件 ---- */
 .ant-input,
 .ant-input-affix-wrapper,
 .ant-select-selector,
@@ -29,32 +49,42 @@
 .ant-input-affix-wrapper-focused,
 .ant-select-focused .ant-select-selector {
   border-color: var(--ui-brand-6) !important;
-  box-shadow: 0 0 0 2px var(--ui-brand-2) !important;
+  box-shadow: 0 0 0 3px var(--ui-brand-1) !important;
 }
 
+/* ---- 表格 ---- */
 .ant-table-wrapper .ant-table {
   font-size: var(--ui-font-size-sm);
   color: var(--ui-text-2);
 }
 
+/* antd 的 .ant-table-small/.ant-table-middle 以更高特异性重复声明 padding，
+ * 此处用 !important 收敛密度，注释说明原因。 */
 .ant-table-thead > tr > th {
-  background: var(--ui-bg-sunken);
-  color: var(--ui-text-3);
-  font-weight: var(--ui-font-weight-semibold);
-  font-size: var(--ui-font-size-xs);
-  border-bottom: 1px solid var(--ui-border);
-  padding: 10px 14px;
+  background: var(--ui-bg-sunken) !important;
+  color: var(--ui-text-3) !important;
+  font-weight: var(--ui-font-weight-semibold) !important;
+  font-size: var(--ui-font-size-xs) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+  padding: 10px 14px !important;
 }
 
 .ant-table-tbody > tr:not(.ant-table-measure-row) > td {
-  border-bottom: 1px solid var(--ui-border);
-  padding: 11px 14px;
+  border-bottom: 1px solid var(--ui-border) !important;
+  padding: 11px 14px !important;
 }
 
 .ant-table-tbody > tr:hover > td {
   background: var(--ui-bg-hover) !important;
 }
 
+/* 数值/日期列对齐：统一启用等宽数字 */
+.ant-table .mono-text,
+.ant-table-cell .mono-text {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 弹窗 / 抽屉 ---- */
 .ant-modal-content {
   border-radius: var(--ui-radius-lg);
   box-shadow: var(--ui-shadow-2);
@@ -65,6 +95,11 @@
   border-bottom: 1px solid var(--ui-border);
 }
 
+.ant-drawer-header {
+  border-bottom: 1px solid var(--ui-border);
+}
+
+/* ---- Tabs ---- */
 .ant-tabs-top > .ant-tabs-nav::before {
   border-bottom: 1px solid var(--ui-border);
 }
@@ -78,10 +113,7 @@
   background: var(--ui-brand-6);
 }
 
-.ant-drawer-header {
-  border-bottom: 1px solid var(--ui-border);
-}
-
+/* ---- 树 ---- */
 .ant-tree .ant-tree-node-content-wrapper {
   border-radius: var(--ui-radius-sm);
 }
@@ -90,4 +122,107 @@
   background: var(--ui-bg-selected);
   color: var(--ui-brand-7);
   font-weight: var(--ui-font-weight-medium);
+}
+
+/* ---- 标签徽标：浅底 + 深字 + 描边，传播虚线、屏蔽删除线 ---- */
+.ant-tag {
+  border-radius: var(--ui-radius-pill);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+/* 语义 tone：审计动作等按语义着色，色值全部来自令牌，需 !important 覆盖 antd 的 color 预设背景 */
+.ant-tag[class*="ui-tone-"] {
+  border: 1px solid transparent;
+}
+
+/* antd 预设色标签 → v2 令牌映射：让散落的 Tag color="blue" 等自动统一到浅底深字描边体系 */
+.ant-tag-blue {
+  color: var(--ui-tag-blue-text) !important;
+  background: var(--ui-tag-blue-bg) !important;
+  border-color: var(--ui-tag-blue-border) !important;
+}
+
+.ant-tag-purple {
+  color: var(--ui-tag-purple-text) !important;
+  background: var(--ui-tag-purple-bg) !important;
+  border-color: var(--ui-tag-purple-border) !important;
+}
+
+.ant-tag-cyan {
+  color: var(--ui-tag-cyan-text) !important;
+  background: var(--ui-tag-cyan-bg) !important;
+  border-color: var(--ui-tag-cyan-border) !important;
+}
+
+.ant-tag-gold {
+  color: var(--ui-warning-text) !important;
+  background: var(--ui-warning-bg) !important;
+  border-color: var(--ui-warning-border) !important;
+}
+
+.ant-tag-green {
+  color: var(--ui-success-text) !important;
+  background: var(--ui-success-bg) !important;
+  border-color: var(--ui-success-border) !important;
+}
+
+.ant-tag-red {
+  color: var(--ui-danger-text) !important;
+  background: var(--ui-danger-bg) !important;
+  border-color: var(--ui-danger-border) !important;
+}
+
+.ant-tag.ui-tone-green {
+  color: var(--ui-success-text) !important;
+  background: var(--ui-success-bg) !important;
+  border-color: var(--ui-success-border) !important;
+}
+
+.ant-tag.ui-tone-blue {
+  color: var(--ui-info-text) !important;
+  background: var(--ui-info-bg) !important;
+  border-color: var(--ui-info-border) !important;
+}
+
+.ant-tag.ui-tone-purple {
+  color: var(--ui-tag-purple-text) !important;
+  background: var(--ui-tag-purple-bg) !important;
+  border-color: var(--ui-tag-purple-border) !important;
+}
+
+.ant-tag.ui-tone-orange {
+  color: var(--ui-warning-text) !important;
+  background: var(--ui-warning-bg) !important;
+  border-color: var(--ui-warning-border) !important;
+}
+
+.ant-tag.ui-tone-red {
+  color: var(--ui-danger-text) !important;
+  background: var(--ui-danger-bg) !important;
+  border-color: var(--ui-danger-border) !important;
+}
+
+.ant-tag.ui-tone-slate {
+  color: var(--ui-tag-slate-text) !important;
+  background: var(--ui-tag-slate-bg) !important;
+  border-color: var(--ui-tag-slate-border) !important;
+}
+
+/* ---- 链接统一主色 ---- */
+.ant-btn-link,
+a {
+  color: var(--ui-brand-7);
+}
+
+/* ---- Pagination 选中态对齐主色 ---- */
+.ant-pagination-item-active {
+  border-color: var(--ui-brand-6);
+}
+
+.ant-pagination-item-active a {
+  color: var(--ui-brand-7);
+}
+
+.ant-pagination-item-active:hover {
+  border-color: var(--ui-brand-7);
 }

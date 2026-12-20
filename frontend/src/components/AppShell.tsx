@@ -1,5 +1,5 @@
 import { ReactNode, useState } from "react";
-import { Avatar, Button, Dropdown, Menu, Tag } from "antd";
+import { Avatar, Button, Drawer, Dropdown, Menu, Tag } from "antd";
 import {
   AuditOutlined,
   BookOutlined,
@@ -43,7 +43,7 @@ const NAV_GROUPS = [
   {
     label: "个人与合规",
     items: [
-      { path: "/favorites", label: "收藏与搜索", icon: <StarOutlined /> },
+      { path: "/favorites", label: "我的收藏", icon: <StarOutlined /> },
       { path: "/audit", label: "变更审计", icon: <AuditOutlined /> },
     ],
   },
@@ -51,6 +51,7 @@ const NAV_GROUPS = [
 
 export function AppShell({ children }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -72,6 +73,29 @@ export function AppShell({ children }: AppShellProps) {
       </Menu.Item>
     </Menu>
   );
+
+  const go = (path: string) => {
+    navigate(path);
+    setMobileNavOpen(false);
+  };
+
+  const renderNavGroups = () =>
+    NAV_GROUPS.map((group) => (
+      <div key={group.label} style={{ marginBottom: 12 }}>
+        <div className="app-nav-group-label">{group.label}</div>
+        {group.items.map((item) => (
+          <button
+            key={item.path}
+            type="button"
+            className={`app-nav-item ${isActive(item.path) ? "app-nav-item-active" : ""}`}
+            onClick={() => go(item.path)}
+          >
+            <span className="app-nav-icon">{item.icon}</span>
+            <span className="app-nav-label">{item.label}</span>
+          </button>
+        ))}
+      </div>
+    ));
 
   return (
     <div className="app-shell">
@@ -124,6 +148,14 @@ export function AppShell({ children }: AppShellProps) {
       <div className={`app-main ${collapsed ? "app-main-collapsed" : ""}`}>
         <header className="app-topbar">
           <div className="app-topbar-left">
+            <button
+              type="button"
+              className="app-mobile-nav-trigger"
+              aria-label="打开导航菜单"
+              onClick={() => setMobileNavOpen(true)}
+            >
+              <MenuUnfoldOutlined />
+            </button>
             <button type="button" className="app-cmd-trigger" onClick={() => setOpen(true)}>
               <span className="app-cmd-trigger-left">
                 <SearchOutlined className="app-cmd-trigger-icon" />
@@ -137,7 +169,7 @@ export function AppShell({ children }: AppShellProps) {
             <Tag color="blue">{ROLE_LABELS[user?.role || "viewer"] || user?.role}</Tag>
             <Dropdown overlay={userMenu} trigger={["click"]}>
               <div className="app-user-chip">
-                <Avatar size={30} style={{ backgroundColor: "var(--ui-brand-6)" }}>
+                <Avatar size={30} className="app-user-avatar">
                   {(user?.display_name || user?.username || "U").slice(0, 1)}
                 </Avatar>
                 <div className="app-user-meta">
@@ -151,6 +183,26 @@ export function AppShell({ children }: AppShellProps) {
 
         <main className="app-content">{children}</main>
       </div>
+
+      <Drawer
+        title="Atlas Lite"
+        placement="left"
+        width={260}
+        open={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
+        className="app-mobile-nav-drawer"
+      >
+        <nav className="app-sider-nav app-mobile-nav-list">{renderNavGroups()}</nav>
+        <div className="app-mobile-nav-footer">
+          <span className="ui-muted" style={{ fontSize: 12 }}>
+            {user?.display_name || user?.username} ·{" "}
+            {ROLE_LABELS[user?.role || "viewer"] || user?.role}
+          </span>
+          <Button size="small" icon={<LogoutOutlined />} onClick={logout}>
+            退出登录
+          </Button>
+        </div>
+      </Drawer>
 
       <CommandPalette />
     </div>

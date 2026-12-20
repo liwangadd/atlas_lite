@@ -62,9 +62,10 @@
 
 .login-hero-title {
   margin: 0 0 var(--ui-space-4);
-  font-size: 36px;
+  font-size: 38px;
   font-weight: var(--ui-font-weight-bold);
-  line-height: 1.2;
+  line-height: 1.22;
+  letter-spacing: -0.03em;
   color: var(--ui-text-inverse);
 }
 
@@ -84,11 +85,28 @@
 }
 
 .login-feature-item {
-  padding: var(--ui-space-3);
+  display: flex;
+  align-items: center;
+  padding: var(--ui-space-2-5) var(--ui-space-3);
   border-radius: var(--ui-radius-md);
   background: var(--ui-login-deco-a);
+  border: 1px solid var(--ui-login-deco-b);
   font-size: var(--ui-font-size-sm);
   color: var(--ui-text-inverse);
+}
+
+.login-feature-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-login-deco-a);
+  color: var(--ui-brand-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: var(--ui-space-2-5);
+  flex-shrink: 0;
+  font-size: var(--ui-font-size-sm);
 }
 
 .login-brand-footer {

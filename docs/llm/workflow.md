@@ -20,3 +20,4 @@ summary: 改动落点对应的最小验证矩阵与测试运行规范
 
 - 本地 SQLite 初始化：`./bin/run.sh seed`（自动执行 `alembic upgrade head` 并幂等写入演示数据）。
 - 新增表或字段变更：`cd backend && ../.venv/bin/alembic revision --autogenerate -m "..."`，核对生成的迁移兼容 SQLite 与 MySQL。
+- 性能测试数据：`cd backend && PYTHONPATH=. ../.venv/bin/python ../scripts/seed_perf_data.py`（默认 10000 张表 / 约 18 万字段，独立数据源可幂等重跑，`--reset` 清空后重建）。

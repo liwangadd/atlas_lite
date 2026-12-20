@@ -62,5 +62,50 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
   - `description`：字段说明，长文本，最多 512 字符，前端在字段表格中默认两行折叠、可展开查看全文；
   - `remark`：字段备注，长文本，最多 512 字符，展示方式同 `description`。
 - `ColumnCreate` / `ColumnUpdate` / `ColumnRead` 均包含 `comment`、`description`、`remark`；批量导入导出（CSV / Excel / JSON）使用 `column_comment`、`column_description`、`column_remark` 列名。
-- 搜索关键词匹配字段时同时覆盖 `comment`、`description`、`remark`。
+- 搜索关键词匹配字段时同时覆盖 `comment`、`description`、`remark`，并匹配字段名与 `data_type`；**不匹配所属表名/表展示名**（按表名搜字段不得带出该表全部字段，表由表类型结果命中）。
+- 字段名与 `data_type` 按子串匹配（`order` 可命中 `order_id`、`last_order_at`）；`comment` / `description` / `remark` 按词边界匹配：ASCII 关键词以字母数字下划线为词边界，不命中 `order_status`、`dwd_order_detail` 中的 `order`，中文等非 ASCII 关键词仍按子串匹配。
 - 审计 diff 中字段实体的 `description` 标签为「字段说明」（表/数据源/数据库仍为「描述」），由 `ENTITY_FIELD_LABELS` 按 `entity_type` 覆盖。
+
+## 6. 资产目录树懒加载契约
+
+- `GET /api/v1/catalog/tree` 不传 `parent_key` 时只返回根层数据源节点（`children=[]`），不再一次返回整棵树。
+- 传 `parent_key` 按层级返回直接子节点：`data_source:{id}` 返回该数据源下数据库节点，`database:{id}` 返回该数据库下表节点。
+- 每个节点包含 `table_count`（该节点下数据表总数，数据源/数据库用于徽标与总数汇总，表节点为 0）与 `has_children`（是否仍有子节点，前端据此显示展开箭头）。
+- `parent_key` 仅支持 `data_source:` 与 `database:` 前缀；格式非法返回 `422 INVALID_TREE_NODE`，节点不存在返回 `404 DATA_SOURCE_NOT_FOUND` / `DATABASE_NOT_FOUND`。
+
+## 7. 全局搜索类型限定契约（Alfred 风格前缀）
+
+- 搜索框（`Cmd/Ctrl+K` 命令面板与 `/search` 页）支持 `<类型关键字><空格或冒号><查询词>` 前缀语法，例如 `表 订单`、`table:订单`、`字段 手机号`、`术语 活跃用户`；解析规则由 `frontend/src/utils/searchScope.ts` 统一提供。
+- 类型关键字（大小写不敏感，中英文别名等价）：
+  - `table`（表）：`table` / `tbl` / `t` / `表` / `数据表`
+  - `column`（字段）：`column` / `col` / `c` / `字段` / `列`
+  - `glossary_term`（业务术语）：`term` / `glossary` / `g` / `术语` / `业务术语`
+  - `classification`（分类标签）：`tag` / `cls` / `classification` / `标签` / `分类标签`
+  - `process`（血缘任务）：`process` / `job` / `p` / `任务` / `血缘任务`
+- 前缀关键字必须以空白或 `:` / `：` 与查询词分隔；未跟分隔符时按普通关键词处理。仅输入前缀加空格（如 `表 `）时按该类型浏览全部资产。
+- 命令面板支持 `Tab` 补全唯一类型前缀（如 `t` → `table `），`↑/↓` 切换结果，回车打开当前项；无结果或点击「查看全部结果」时跳转 `/search?keyword=...&entity_type=...`（空值省略）。
+- 快捷搜索接口 `GET /api/v1/search/quick` 支持 `entity_type` 查询参数（取值同 `ENTITY_TYPES`），与 `GET /api/v1/search` 的 `entity_type` 过滤语义一致；`keyword` 可为空，仅按类型浏览。
+- 全局搜索页提交时把类型前缀归并到筛选状态 `entity_type`，输入框只保留查询词；筛选芯片与左侧「资产类型」Facet 同步高亮，保存搜索时以生效的 `keyword` 与 `entity_type` 落库。
+
+## 8. 我的收藏列表契约
+
+- `GET /api/v1/workspace/favorites` 返回分页结构，支持以下查询参数：
+  - `page` / `page_size`（默认 20，`page >= 1`，`page_size` 取 1..200）；
+  - `keyword`：可选，去除首尾空白后不区分大小写子串匹配 `entity_name` / `subtitle` / `note` / `entity_type`；
+  - `entity_type`：可选，取值 `table` / `database` / `classification` / `glossary_term` / `process`，非法值返回 `422`；
+  - `sort_by`：`created_at`（默认）或 `name`；`sort_order`：`desc`（默认）或 `asc`，非法值返回 `422`。
+- 响应体：`{ items: FavoriteRead[], total: number, page: number, page_size: number, type_counts: Record<string, number> }`。
+- `items` 为按筛选与排序后的当前页数据，`total` 为筛选后的总条数；`type_counts` 统计当前用户全部收藏按 `entity_type` 的数量，不受 `keyword` / `entity_type` 与分页影响，用于前端类型筛选芯片计数与「全部」总数。
+- 排序语义：`created_at` 按 `(created_at, id)`，`name` 按 `(entity_name.casefold(), id)`，`sort_order=desc` 时整体反转。
+- 前端「我的收藏」页的关键词搜索（300ms 防抖 + 回车立即提交）、类型筛选、排序与分页均调用该接口；移除收藏后若当前页为空则回退上一页。
+
+## 9. 资产目录概览接口契约
+
+- `GET /api/v1/catalog/overview` 供资产目录页进入时一次性拉取顶部统计与导航数据，响应体包含：
+  - `data_source_count` / `database_count` / `table_count` / `classification_count`：顶部四个统计数，分别等于 `data_sources` 项数、`databases` 项数、各数据源 `table_count` 之和、`classifications` 项数；
+  - `data_sources`：与 `GET /api/v1/catalog/data-sources` 相同的数据源列表；
+  - `databases`：与 `GET /api/v1/catalog/databases` 相同的数据库列表；
+  - `classifications`：与 `GET /api/v1/classifications` 相同的分类标签列表；
+  - `tree_roots`：与 `GET /api/v1/catalog/tree` 不传 `parent_key` 时相同的根层数据源节点列表。
+- `GET /api/v1/catalog/tree`（含懒加载子节点）保持原契约不变；`GET /api/v1/catalog/tables` 的筛选、排序与分页语义保持不变，当前页结果仅装配当前页的表字段数、标签与术语。
+- `ClassificationRead.attached_count`（分类标签直接打标数）仅统计仍然有效的表 / 字段上的打标记录，不包含已软删除实体残留的关联；沿血缘或字段传播生效的标签不计入该数量。

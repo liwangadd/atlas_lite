@@ -33,12 +33,11 @@ from app.services._versioning import claim_version, mark_soft_deleted
 from app.services.audit import compute_diff, record_audit
 from app.services.classification import (
     build_propagation_snapshot,
-    compute_table_tag_ids_map,
     get_effective_tags_for_column,
     get_effective_tags_for_table,
     list_classifications,
 )
-from app.services.glossary import get_terms_map_by_entities
+from app.services.glossary import get_terms_map_for_entities
 
 
 def _ensure_ds(db: Session, ds_id: int) -> DataSource:
@@ -515,15 +514,114 @@ def list_tables(
     keyword: Optional[str] = None,
     user_id: Optional[int] = None,
 ) -> Tuple[List[TableListItem], int]:
-    ds_map = {d.id: d for d in db.execute(select(DataSource)).scalars().all()}
-    db_map = {d.id: d for d in db.execute(select(DatabaseMeta)).scalars().all()}
-    col_counts = dict(
-        db.execute(
-            select(ColumnMeta.table_id, func.count()).group_by(ColumnMeta.table_id)
-        ).all()
+    conditions = [TableMeta.is_deleted.is_(False)]
+    if database_id is not None:
+        conditions.append(TableMeta.database_id == database_id)
+    elif data_source_id is not None:
+        db_ids = [
+            row[0]
+            for row in db.execute(
+                select(DatabaseMeta.id).where(
+                    DatabaseMeta.data_source_id == data_source_id,
+                    DatabaseMeta.is_deleted.is_(False),
+                )
+            ).all()
+        ]
+        if not db_ids:
+            return [], 0
+        conditions.append(TableMeta.database_id.in_(db_ids))
+    if table_type:
+        conditions.append(TableMeta.table_type == table_type)
+    if owner:
+        conditions.append(TableMeta.owner == owner)
+    if keyword and keyword.strip():
+        pat = f"%{keyword.strip()}%"
+        conditions.append(
+            TableMeta.name.ilike(pat)
+            | TableMeta.display_name.ilike(pat)
+            | TableMeta.description.ilike(pat)
+        )
+
+    ordered_ids_stmt = (
+        select(TableMeta.id)
+        .where(*conditions)
+        .order_by(desc(TableMeta.updated_at), TableMeta.id.asc())
     )
-    _, tags_by_table = compute_table_tag_ids_map(db)
-    terms_map = get_terms_map_by_entities(db)
+    start = (page - 1) * page_size
+
+    if classification_id is None:
+        total = int(db.execute(select(func.count(TableMeta.id)).where(*conditions)).scalar_one())
+        page_ids = [
+            row[0]
+            for row in db.execute(ordered_ids_stmt.offset(start).limit(page_size)).all()
+        ]
+    else:
+        candidate_ids = [row[0] for row in db.execute(ordered_ids_stmt).all()]
+        filter_snap = build_propagation_snapshot(db, include_columns=False)
+        matched_ids = [
+            tid
+            for tid in candidate_ids
+            if any(
+                tg.classification_id == classification_id and not tg.blocked
+                for tg in get_effective_tags_for_table(filter_snap, tid)
+            )
+        ]
+        total = len(matched_ids)
+        page_ids = matched_ids[start : start + page_size]
+
+    if not page_ids:
+        return [], total
+
+    page_rows = (
+        db.execute(
+            select(TableMeta)
+            .where(TableMeta.id.in_(page_ids), TableMeta.is_deleted.is_(False))
+            .order_by(desc(TableMeta.updated_at), TableMeta.id.asc())
+        )
+        .scalars()
+        .all()
+    )
+    db_ids_page = {t.database_id for t in page_rows}
+    db_map: Dict[int, DatabaseMeta] = {}
+    if db_ids_page:
+        db_map = {
+            d.id: d
+            for d in db.execute(
+                select(DatabaseMeta).where(
+                    DatabaseMeta.id.in_(db_ids_page), DatabaseMeta.is_deleted.is_(False)
+                )
+            )
+            .scalars()
+            .all()
+        }
+    ds_ids_page = {d.data_source_id for d in db_map.values()}
+    ds_map: Dict[int, DataSource] = {}
+    if ds_ids_page:
+        ds_map = {
+            d.id: d
+            for d in db.execute(
+                select(DataSource).where(
+                    DataSource.id.in_(ds_ids_page), DataSource.is_deleted.is_(False)
+                )
+            )
+            .scalars()
+            .all()
+        }
+    page_table_ids = [t.id for t in page_rows]
+    col_counts = {
+        int(k): int(v)
+        for k, v in db.execute(
+            select(ColumnMeta.table_id, func.count(ColumnMeta.id))
+            .where(
+                ColumnMeta.table_id.in_(page_table_ids),
+                ColumnMeta.is_deleted.is_(False),
+            )
+            .group_by(ColumnMeta.table_id)
+        ).all()
+    }
+    snap = build_propagation_snapshot(db, include_columns=False)
+    tags_by_table = {tid: get_effective_tags_for_table(snap, tid) for tid in page_table_ids}
+    terms_map = get_terms_map_for_entities(db, entity_type="table", entity_ids=page_table_ids)
     fav_ids: set = set()
     if user_id is not None:
         fav_ids = set(
@@ -531,45 +629,12 @@ def list_tables(
                 select(FavoriteAsset.entity_id).where(
                     FavoriteAsset.user_id == user_id,
                     FavoriteAsset.entity_type == "table",
+                    FavoriteAsset.entity_id.in_(page_table_ids),
                 )
             )
             .scalars()
             .all()
         )
-
-    stmt = select(TableMeta)
-    if database_id is not None:
-        stmt = stmt.where(TableMeta.database_id == database_id)
-    elif data_source_id is not None:
-        db_ids = [d.id for d in db_map.values() if d.data_source_id == data_source_id]
-        if not db_ids:
-            return [], 0
-        stmt = stmt.where(TableMeta.database_id.in_(db_ids))
-    if table_type:
-        stmt = stmt.where(TableMeta.table_type == table_type)
-    if owner:
-        stmt = stmt.where(TableMeta.owner == owner)
-    if keyword and keyword.strip():
-        pat = f"%{keyword.strip()}%"
-        stmt = stmt.where(
-            TableMeta.name.ilike(pat)
-            | TableMeta.display_name.ilike(pat)
-            | TableMeta.description.ilike(pat)
-        )
-    all_tables = db.execute(stmt.order_by(desc(TableMeta.updated_at), TableMeta.id.asc())).scalars().all()
-    if classification_id is not None:
-        all_tables = [
-            t
-            for t in all_tables
-            if any(
-                tg.classification_id == classification_id and not tg.blocked
-                for tg in tags_by_table.get(t.id, [])
-            )
-        ]
-
-    total = len(all_tables)
-    start = (page - 1) * page_size
-    page_rows = all_tables[start : start + page_size]
     items = [
         _build_table_list_item(
             t,
@@ -600,7 +665,10 @@ def get_table_detail(db: Session, table_id: int, *, user_id: Optional[int] = Non
     )
     snap = build_propagation_snapshot(db)
     table_tags = get_effective_tags_for_table(snap, table_id)
-    terms_map = get_terms_map_by_entities(db)
+    table_terms_map = get_terms_map_for_entities(db, entity_type="table", entity_ids=[table_id])
+    column_terms_map = get_terms_map_for_entities(
+        db, entity_type="column", entity_ids=[c.id for c in cols]
+    )
 
     fav = False
     if user_id is not None:
@@ -653,7 +721,7 @@ def get_table_detail(db: Session, table_id: int, *, user_id: Optional[int] = Non
                 table_id=c.table_id,
                 parent_table_tags=table_tags,
             ),
-            terms=terms_map.get(("column", c.id), []),
+            terms=column_terms_map.get(("column", c.id), []),
             created_at=c.created_at,
             updated_at=c.updated_at,
         )
@@ -678,7 +746,7 @@ def get_table_detail(db: Session, table_id: int, *, user_id: Optional[int] = Non
         custom_attributes=t.custom_attributes,
         column_count=len(col_reads),
         tags=table_tags,
-        terms=terms_map.get(("table", t.id), []),
+        terms=table_terms_map.get(("table", t.id), []),
         is_favorited=fav,
         upstream_count=upstream_cnt,
         downstream_count=downstream_cnt,
@@ -897,7 +965,7 @@ def update_column(db: Session, col_id: int, payload: ColumnUpdate) -> ColumnRead
     commit_or_conflict(db, fallback_detail="更新字段冲突", fallback_code="COLUMN_EXISTS")
     db.refresh(col)
     snap = build_propagation_snapshot(db)
-    terms_map = get_terms_map_by_entities(db)
+    column_terms_map = get_terms_map_for_entities(db, entity_type="column", entity_ids=[col.id])
     return ColumnRead(
         id=col.id,
         table_id=col.table_id,
@@ -915,7 +983,7 @@ def update_column(db: Session, col_id: int, payload: ColumnUpdate) -> ColumnRead
         tags=get_effective_tags_for_column(
             snap, col.id, column_name=col.name, table_id=col.table_id
         ),
-        terms=terms_map.get(("column", col.id), []),
+        terms=column_terms_map.get(("column", col.id), []),
         created_at=col.created_at,
         updated_at=col.updated_at,
     )

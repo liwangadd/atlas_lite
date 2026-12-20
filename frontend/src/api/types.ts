@@ -62,7 +62,20 @@ export interface CatalogTreeNode {
   subtitle?: string | null;
   source_type?: string | null;
   table_type?: string | null;
+  table_count: number;
+  has_children: boolean;
   children: CatalogTreeNode[];
+}
+
+export interface CatalogOverviewRead {
+  data_source_count: number;
+  database_count: number;
+  table_count: number;
+  classification_count: number;
+  data_sources: DataSourceRead[];
+  databases: DatabaseRead[];
+  classifications: ClassificationRead[];
+  tree_roots: CatalogTreeNode[];
 }
 
 export interface EffectiveTagRead {

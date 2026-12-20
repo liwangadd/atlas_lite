@@ -1,5 +1,6 @@
 import { del, get, post, put } from "./requestFactory";
 import {
+  CatalogOverviewRead,
   CatalogTreeNode,
   ColumnCreatePayload,
   ColumnRead,
@@ -10,8 +11,14 @@ import {
   TableListItem,
 } from "./types";
 
-export function fetchCatalogTree(): Promise<CatalogTreeNode[]> {
-  return get<CatalogTreeNode[]>("/catalog/tree");
+export function fetchCatalogTree(parentKey?: string): Promise<CatalogTreeNode[]> {
+  return get<CatalogTreeNode[]>("/catalog/tree", {
+    params: parentKey ? { parent_key: parentKey } : undefined,
+  });
+}
+
+export function fetchCatalogOverview(): Promise<CatalogOverviewRead> {
+  return get<CatalogOverviewRead>("/catalog/overview");
 }
 
 export function fetchDataSources(): Promise<DataSourceRead[]> {

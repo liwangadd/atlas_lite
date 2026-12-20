@@ -11,6 +11,7 @@ from app.schemas.classification import (
     UpdateTagAttachmentPayload,
 )
 from app.schemas.datasource import (
+    CatalogOverviewRead,
     CatalogTreeNode,
     DatabaseCreate,
     DatabaseRead,
@@ -64,6 +65,7 @@ __all__ = [
     "AuditLogRead",
     "BatchImportSummary",
     "BlockPropagationPayload",
+    "CatalogOverviewRead",
     "CatalogTreeNode",
     "ClassificationCreate",
     "ClassificationRead",

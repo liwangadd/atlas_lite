@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections import Counter
 from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy import desc, func, select
@@ -12,6 +11,7 @@ from app.models.lineage import LineageEdge
 from app.models.table_meta import ColumnMeta, TableMeta
 from app.models.user_pref import FavoriteAsset
 from app.schemas.datasource import (
+    CatalogOverviewRead,
     CatalogTreeNode,
     DatabaseCreate,
     DatabaseRead,
@@ -36,6 +36,7 @@ from app.services.classification import (
     compute_table_tag_ids_map,
     get_effective_tags_for_column,
     get_effective_tags_for_table,
+    list_classifications,
 )
 from app.services.glossary import get_terms_map_by_entities
 
@@ -70,15 +71,32 @@ def _ensure_column(db: Session, col_id: int) -> ColumnMeta:
 
 # ── 数据源 CRUD ─────────────────────────────────────────────
 
+def _data_source_count_maps(db: Session) -> Tuple[Dict[int, int], Dict[int, int]]:
+    """一次分组聚合返回 {数据源ID: 数据库数} 与 {数据源ID: 表数}。"""
+    db_counts = dict(
+        db.execute(
+            select(DatabaseMeta.data_source_id, func.count(DatabaseMeta.id))
+            .where(DatabaseMeta.is_deleted.is_(False))
+            .group_by(DatabaseMeta.data_source_id)
+        ).all()
+    )
+    tbl_counts = dict(
+        db.execute(
+            select(DatabaseMeta.data_source_id, func.count(TableMeta.id))
+            .join(TableMeta, TableMeta.database_id == DatabaseMeta.id)
+            .where(DatabaseMeta.is_deleted.is_(False), TableMeta.is_deleted.is_(False))
+            .group_by(DatabaseMeta.data_source_id)
+        ).all()
+    )
+    return (
+        {int(k): int(v) for k, v in db_counts.items()},
+        {int(k): int(v) for k, v in tbl_counts.items()},
+    )
+
+
 def list_data_sources(db: Session) -> List[DataSourceRead]:
     rows = db.execute(select(DataSource).order_by(DataSource.id.asc())).scalars().all()
-    dbs = db.execute(select(DatabaseMeta)).scalars().all()
-    db_count_by_ds: Dict[int, int] = Counter(d.data_source_id for d in dbs)
-    db_to_ds = {d.id: d.data_source_id for d in dbs}
-    tables = db.execute(select(TableMeta.database_id)).all()
-    tbl_count_by_ds: Dict[int, int] = Counter(
-        db_to_ds[row[0]] for row in tables if row[0] in db_to_ds
-    )
+    db_count_by_ds, tbl_count_by_ds = _data_source_count_maps(db)
     return [
         DataSourceRead(
             id=r.id,
@@ -206,11 +224,17 @@ def list_databases(db: Session, *, data_source_id: Optional[int] = None) -> List
     if data_source_id is not None:
         stmt = stmt.where(DatabaseMeta.data_source_id == data_source_id)
     rows = db.execute(stmt.order_by(DatabaseMeta.id.asc())).scalars().all()
-    tbl_counts = dict(
-        db.execute(
-            select(TableMeta.database_id, func.count()).group_by(TableMeta.database_id)
-        ).all()
-    )
+    db_ids = [r.id for r in rows]
+    tbl_counts: Dict[int, int] = {}
+    if db_ids:
+        tbl_counts = {
+            int(db_id): int(count)
+            for db_id, count in db.execute(
+                select(TableMeta.database_id, func.count(TableMeta.id))
+                .where(TableMeta.database_id.in_(db_ids), TableMeta.is_deleted.is_(False))
+                .group_by(TableMeta.database_id)
+            ).all()
+        }
     return [
         DatabaseRead(
             id=r.id,
@@ -223,7 +247,7 @@ def list_databases(db: Session, *, data_source_id: Optional[int] = None) -> List
             description=r.description,
             custom_attributes=r.custom_attributes,
             version=r.version,
-            table_count=int(tbl_counts.get(r.id, 0)),
+            table_count=tbl_counts.get(r.id, 0),
             created_at=r.created_at,
             updated_at=r.updated_at,
         )
@@ -322,59 +346,123 @@ def delete_database(db: Session, db_id: int) -> None:
 
 # ── 目录树 ──────────────────────────────────────────────────
 
-def get_catalog_tree(db: Session) -> List[CatalogTreeNode]:
+def get_catalog_tree(db: Session, parent_key: Optional[str] = None) -> List[CatalogTreeNode]:
+    """按层级返回目录树节点；不传 parent_key 时返回根层数据源（子节点懒加载）。"""
+    if parent_key:
+        return _get_catalog_children(db, parent_key)
+
     dss = db.execute(select(DataSource).order_by(DataSource.id.asc())).scalars().all()
-    dbs = db.execute(select(DatabaseMeta).order_by(DatabaseMeta.id.asc())).scalars().all()
-    tables = db.execute(select(TableMeta).order_by(TableMeta.id.asc())).scalars().all()
-
-    tables_by_db: Dict[int, List[TableMeta]] = {}
-    for t in tables:
-        tables_by_db.setdefault(t.database_id, []).append(t)
-
-    dbs_by_ds: Dict[int, List[DatabaseMeta]] = {}
-    for dm in dbs:
-        dbs_by_ds.setdefault(dm.data_source_id, []).append(dm)
-
-    tree: List[CatalogTreeNode] = []
-    for ds in dss:
-        db_nodes: List[CatalogTreeNode] = []
-        for dm in dbs_by_ds.get(ds.id, []):
-            t_nodes = [
-                CatalogTreeNode(
-                    key=f"table:{t.id}",
-                    node_type="table",
-                    id=t.id,
-                    title=t.name,
-                    subtitle=t.display_name,
-                    source_type=ds.source_type,
-                    table_type=t.table_type,
-                    children=[],
-                )
-                for t in tables_by_db.get(dm.id, [])
-            ]
-            db_nodes.append(
-                CatalogTreeNode(
-                    key=f"database:{dm.id}",
-                    node_type="database",
-                    id=dm.id,
-                    title=dm.name,
-                    subtitle=dm.display_name,
-                    source_type=ds.source_type,
-                    children=t_nodes,
-                )
-            )
-        tree.append(
-            CatalogTreeNode(
-                key=f"data_source:{ds.id}",
-                node_type="data_source",
-                id=ds.id,
-                title=ds.name,
-                subtitle=ds.cluster_name or ds.source_type.upper(),
-                source_type=ds.source_type,
-                children=db_nodes,
-            )
+    db_counts, tbl_counts = _data_source_count_maps(db)
+    return [
+        CatalogTreeNode(
+            key=f"data_source:{ds.id}",
+            node_type="data_source",
+            id=ds.id,
+            title=ds.name,
+            subtitle=ds.cluster_name or ds.source_type.upper(),
+            source_type=ds.source_type,
+            table_count=tbl_counts.get(ds.id, 0),
+            has_children=db_counts.get(ds.id, 0) > 0,
         )
-    return tree
+        for ds in dss
+    ]
+
+
+def _parse_catalog_parent_key(parent_key: str) -> Tuple[str, int]:
+    node_type, sep, raw_id = parent_key.partition(":")
+    if not sep or node_type not in ("data_source", "database") or not raw_id.isdigit():
+        raise ValidationError("无效的目录树节点标识", code="INVALID_TREE_NODE")
+    return node_type, int(raw_id)
+
+
+def _get_catalog_children(db: Session, parent_key: str) -> List[CatalogTreeNode]:
+    node_type, node_id = _parse_catalog_parent_key(parent_key)
+    if node_type == "data_source":
+        ds = _ensure_ds(db, node_id)
+        dbs = (
+            db.execute(
+                select(DatabaseMeta)
+                .where(DatabaseMeta.data_source_id == ds.id)
+                .order_by(DatabaseMeta.id.asc())
+            )
+            .scalars()
+            .all()
+        )
+        db_ids = [dm.id for dm in dbs]
+        counts: Dict[int, int] = {}
+        if db_ids:
+            counts = {
+                int(db_id): int(count)
+                for db_id, count in db.execute(
+                    select(TableMeta.database_id, func.count(TableMeta.id))
+                    .where(TableMeta.database_id.in_(db_ids))
+                    .group_by(TableMeta.database_id)
+                ).all()
+            }
+        return [
+            CatalogTreeNode(
+                key=f"database:{dm.id}",
+                node_type="database",
+                id=dm.id,
+                title=dm.name,
+                subtitle=dm.display_name,
+                source_type=ds.source_type,
+                table_count=counts.get(dm.id, 0),
+                has_children=counts.get(dm.id, 0) > 0,
+            )
+            for dm in dbs
+        ]
+
+    dm = _ensure_db(db, node_id)
+    ds = db.get(DataSource, dm.data_source_id)
+    source_type = ds.source_type if ds is not None and not ds.is_deleted else None
+    tables = db.execute(
+        select(TableMeta.id, TableMeta.name, TableMeta.display_name, TableMeta.table_type)
+        .where(TableMeta.database_id == dm.id, TableMeta.is_deleted.is_(False))
+        .order_by(TableMeta.id.asc())
+    ).all()
+    return [
+        CatalogTreeNode(
+            key=f"table:{row.id}",
+            node_type="table",
+            id=row.id,
+            title=row.name,
+            subtitle=row.display_name,
+            source_type=source_type,
+            table_type=row.table_type,
+        )
+        for row in tables
+    ]
+
+
+def get_catalog_overview(db: Session) -> CatalogOverviewRead:
+    """进入资产目录页的一次性概览：顶部四项统计 + 下拉/导航数据 + 目录树根层。"""
+    data_sources = list_data_sources(db)
+    databases = list_databases(db)
+    classifications = list_classifications(db)
+    tree_roots = [
+        CatalogTreeNode(
+            key=f"data_source:{ds.id}",
+            node_type="data_source",
+            id=ds.id,
+            title=ds.name,
+            subtitle=ds.cluster_name or ds.source_type.upper(),
+            source_type=ds.source_type,
+            table_count=ds.table_count,
+            has_children=ds.database_count > 0,
+        )
+        for ds in data_sources
+    ]
+    return CatalogOverviewRead(
+        data_source_count=len(data_sources),
+        database_count=len(databases),
+        table_count=sum(ds.table_count for ds in data_sources),
+        classification_count=len(classifications),
+        data_sources=data_sources,
+        databases=databases,
+        classifications=classifications,
+        tree_roots=tree_roots,
+    )
 
 
 # ── 表 / 字段 CRUD ──────────────────────────────────────────

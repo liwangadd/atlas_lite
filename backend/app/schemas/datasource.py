@@ -5,6 +5,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.classification import ClassificationRead
+
 SourceTypeLiteral = Literal[
     "mysql", "postgresql", "hive", "clickhouse", "oracle", "starrocks", "doris", "other"
 ]
@@ -96,7 +98,20 @@ class CatalogTreeNode(BaseModel):
     subtitle: Optional[str] = None
     source_type: Optional[str] = None
     table_type: Optional[str] = None
+    table_count: int = 0
+    has_children: bool = False
     children: List["CatalogTreeNode"] = Field(default_factory=list)
 
 
 CatalogTreeNode.model_rebuild()
+
+
+class CatalogOverviewRead(BaseModel):
+    data_source_count: int
+    database_count: int
+    table_count: int
+    classification_count: int
+    data_sources: List[DataSourceRead]
+    databases: List[DatabaseRead]
+    classifications: List[ClassificationRead]
+    tree_roots: List[CatalogTreeNode]

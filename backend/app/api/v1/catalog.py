@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, require_admin, require_editor
@@ -10,6 +10,7 @@ from app.core.pagination import PaginationPage, PaginationParams
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.datasource import (
+    CatalogOverviewRead,
     CatalogTreeNode,
     DatabaseCreate,
     DatabaseRead,
@@ -36,6 +37,7 @@ from app.services.catalog import (
     delete_data_source,
     delete_database,
     delete_table,
+    get_catalog_overview,
     get_catalog_tree,
     get_table_detail,
     list_data_sources,
@@ -50,12 +52,21 @@ from app.services.catalog import (
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
 
-@router.get("/tree", response_model=List[CatalogTreeNode])
-def get_catalog_tree_endpoint(
+@router.get("/overview", response_model=CatalogOverviewRead)
+def get_catalog_overview_endpoint(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    return get_catalog_tree(db)
+    return get_catalog_overview(db)
+
+
+@router.get("/tree", response_model=List[CatalogTreeNode])
+def get_catalog_tree_endpoint(
+    parent_key: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    return get_catalog_tree(db, parent_key=parent_key)
 
 
 @router.get("/data-sources", response_model=List[DataSourceRead])

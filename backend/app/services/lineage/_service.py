@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,7 +21,10 @@ from app.schemas.lineage import (
 )
 from app.services._versioning import claim_version, mark_soft_deleted
 from app.services.audit import compute_diff, record_audit
-from app.services.classification import compute_table_tag_ids_map
+from app.services.classification import (
+    build_propagation_snapshot,
+    get_effective_tags_for_table,
+)
 
 
 def _ensure_process(db: Session, process_id: int) -> LineageProcess:
@@ -38,14 +41,69 @@ def _ensure_table(db: Session, table_id: int) -> TableMeta:
     return t
 
 
-def _qualified_table_maps(db: Session) -> Tuple[Dict[int, TableMeta], Dict[int, DatabaseMeta], Dict[int, DataSource]]:
-    tables = {t.id: t for t in db.execute(select(TableMeta)).scalars().all()}
-    dbs = {d.id: d for d in db.execute(select(DatabaseMeta)).scalars().all()}
-    dss = {d.id: d for d in db.execute(select(DataSource)).scalars().all()}
+class _TableBrief(NamedTuple):
+    id: int
+    name: str
+    database_id: int
+    table_type: str
+    owner: Optional[str]
+
+
+class _DatabaseBrief(NamedTuple):
+    id: int
+    name: str
+    data_source_id: int
+
+
+class _DataSourceBrief(NamedTuple):
+    id: int
+    name: str
+    source_type: str
+
+
+def _qualified_table_maps(
+    db: Session,
+    table_ids: Optional[Set[int]] = None,
+) -> Tuple[Dict[int, _TableBrief], Dict[int, _DatabaseBrief], Dict[int, _DataSourceBrief]]:
+    # 只投影展示与连线判定需要的字段，避免万表场景把 TableMeta 的 ddl_sql 等大字段全量读入。
+    # table_ids 给定时（如血缘图/任务详情）只回查涉及的表及其库/数据源，不再每次全表扫 1 万张表。
+    t_stmt = select(
+        TableMeta.id,
+        TableMeta.name,
+        TableMeta.database_id,
+        TableMeta.table_type,
+        TableMeta.owner,
+    )
+    if table_ids is not None:
+        if not table_ids:
+            return {}, {}, {}
+        t_stmt = t_stmt.where(TableMeta.id.in_(table_ids))
+    tables = {
+        row[0]: _TableBrief(row[0], row[1], row[2], row[3], row[4])
+        for row in db.execute(t_stmt).all()
+    }
+    db_ids = {t.database_id for t in tables.values()}
+    dbs: Dict[int, _DatabaseBrief] = {}
+    if db_ids:
+        for did, dname, ds_id in db.execute(
+            select(DatabaseMeta.id, DatabaseMeta.name, DatabaseMeta.data_source_id).where(
+                DatabaseMeta.id.in_(db_ids)
+            )
+        ).all():
+            dbs[did] = _DatabaseBrief(did, dname, ds_id)
+    ds_ids = {d.data_source_id for d in dbs.values()}
+    dss: Dict[int, _DataSourceBrief] = {}
+    if ds_ids:
+        for dsid, dsname, stype in db.execute(
+            select(DataSource.id, DataSource.name, DataSource.source_type).where(
+                DataSource.id.in_(ds_ids)
+            )
+        ).all():
+            dss[dsid] = _DataSourceBrief(dsid, dsname, stype)
     return tables, dbs, dss
 
 
-def _format_table_label(t: TableMeta, dbs: Dict[int, DatabaseMeta]) -> str:
+def _format_table_label(t: _TableBrief, dbs: Dict[int, _DatabaseBrief]) -> str:
     dm = dbs.get(t.database_id)
     return f"{dm.name}.{t.name}" if dm else t.name
 
@@ -59,7 +117,7 @@ def list_processes(db: Session, *, keyword: Optional[str] = None) -> List[Lineag
         )
     procs = db.execute(stmt.order_by(LineageProcess.id.asc())).scalars().all()
     edges = db.execute(select(LineageEdge)).scalars().all()
-    tables, dbs, _ = _qualified_table_maps(db)
+    tables, dbs, _ = _qualified_table_maps(db, {e.table_id for e in edges})
     in_map: Dict[int, List[int]] = {}
     out_map: Dict[int, List[int]] = {}
     for e in edges:
@@ -94,7 +152,7 @@ def list_processes(db: Session, *, keyword: Optional[str] = None) -> List[Lineag
 def get_process(db: Session, process_id: int) -> LineageProcessRead:
     p = _ensure_process(db, process_id)
     edges = db.execute(select(LineageEdge).where(LineageEdge.process_id == process_id)).scalars().all()
-    tables, dbs, _ = _qualified_table_maps(db)
+    tables, dbs, _ = _qualified_table_maps(db, {e.table_id for e in edges})
     in_ids = [e.table_id for e in edges if e.direction == "input" and e.table_id in tables]
     out_ids = [e.table_id for e in edges if e.direction == "output" and e.table_id in tables]
     return LineageProcessRead(
@@ -261,10 +319,13 @@ def get_lineage_graph(
     direction: str = "both",
     depth: int = 3,
 ) -> LineageGraphResponse:
-    tables, dbs, dss = _qualified_table_maps(db)
-    procs = {p.id: p for p in db.execute(select(LineageProcess)).scalars().all()}
     edges = db.execute(select(LineageEdge)).scalars().all()
-    _, tags_by_table = compute_table_tag_ids_map(db)
+    # 只回查血缘边涉及的表（及中心表），血缘边通常只有几十条，避免每次全表扫 1 万张表。
+    edge_table_ids = {e.table_id for e in edges}
+    if table_id is not None:
+        edge_table_ids.add(table_id)
+    tables, dbs, dss = _qualified_table_maps(db, edge_table_ids)
+    procs = {p.id: p for p in db.execute(select(LineageProcess)).scalars().all()}
 
     valid_edges = [e for e in edges if e.process_id in procs and e.table_id in tables]
 
@@ -325,6 +386,17 @@ def get_lineage_graph(
                     if nxt not in vis:
                         vis.add(nxt)
                         q.append((nxt, d + 1))
+
+    # 仅对裁剪后真正上图的表计算有效标签（含传播/屏蔽 BFS），不再为全库 1 万张表逐个推导。
+    included_table_ids = sorted(
+        int(nid.split(":", 1)[1]) for nid in included_nodes if nid.startswith("table:")
+    )
+    tags_by_table: Dict[int, List[object]] = {}
+    if included_table_ids:
+        snap = build_propagation_snapshot(db, include_columns=False)
+        tags_by_table = {
+            eid: get_effective_tags_for_table(snap, eid) for eid in included_table_ids
+        }
 
     nodes: List[LineageGraphNode] = []
     for nid in sorted(included_nodes):

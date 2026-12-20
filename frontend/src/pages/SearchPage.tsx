@@ -1,56 +1,97 @@
-import { useCallback, useEffect, useState } from "react";
-import { Button, Input, Modal, Pagination } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Form, Input, Pagination } from "antd";
 import { SaveOutlined, SearchOutlined } from "@ant-design/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { searchAssets } from "../api/search";
 import { SearchResponse, SearchResultItem } from "../api/types";
 import { createSavedSearch } from "../api/workspace";
+import { EntityModal } from "../components/EntityModal";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
 import { TagBadge } from "../components/TagBadge";
 import { useMessageApi } from "../hooks/useMessageApi";
+import { buildEntityPath } from "../utils/entityLinks";
 import { getErrorMessage } from "../utils/error";
 import { DATA_SOURCE_LABELS, ENTITY_TYPE_LABELS } from "../utils/metaOptions";
+import { SEARCH_SCOPES, getSearchScope, parseSearchInput } from "../utils/searchScope";
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 export function SearchPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const msg = useMessageApi();
 
-  const [keyword, setKeyword] = useState(searchParams.get("keyword") || "");
+  const [inputValue, setInputValue] = useState(searchParams.get("keyword") || "");
+  // 已提交给查询的输入快照：输入框防抖 300ms 后才同步，避免每敲一个字符就发一次搜索请求
+  const [appliedInput, setAppliedInput] = useState(inputValue);
   const [entityType, setEntityType] = useState(searchParams.get("entity_type") || "");
   const [sourceType, setSourceType] = useState(searchParams.get("source_type") || "");
   const [clsId, setClsId] = useState(searchParams.get("classification_id") || "");
   const [owner, setOwner] = useState(searchParams.get("owner") || "");
   const [page, setPage] = useState(1);
-
   const [data, setData] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Alfred 风格类型前缀（如「表 订单」「table:订单」）实时生效：前缀优先于左侧/芯片的类型选择
+  const parsed = parseSearchInput(inputValue);
+  const effectiveEntityType = parsed.triggered ? parsed.entityType : entityType;
+  const effectiveKeyword = parsed.triggered ? parsed.keyword : inputValue.trim();
+  const activeScope = parsed.triggered ? getSearchScope(parsed.entityType) : undefined;
+
   const [saveModal, setSaveModal] = useState(false);
-  const [saveName, setSaveName] = useState("");
+  const [saveForm] = Form.useForm();
+
+  // 输入防抖：停止输入 300ms 后才真正发起查询；回车/点击搜索/切换类型芯片走 flush 立即生效
+  useEffect(() => {
+    if (inputValue === appliedInput) return;
+    const timer = window.setTimeout(() => setAppliedInput(inputValue), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [inputValue, appliedInput]);
+
+  // 真正参与查询的生效值取自已提交的输入快照（页面提示仍用 inputValue 即时反馈）
+  const appliedParsed = parseSearchInput(appliedInput);
+  const appliedKeyword = appliedParsed.triggered ? appliedParsed.keyword : appliedInput.trim();
+  const appliedEntityType = appliedParsed.triggered ? appliedParsed.entityType : entityType;
+
+  // 请求序号：慢请求晚于新请求返回时直接丢弃，避免旧结果覆盖新结果
+  const searchSeqRef = useRef(0);
+  // 进行中的请求标识（参数快照）：同一查询已在途时复用，避免严格模式下重复发同一请求
+  const inflightSearchKeyRef = useRef<string | null>(null);
 
   const runSearch = useCallback(
-    async (targetPage = page) => {
+    async (targetPage: number) => {
+      const params = {
+        keyword: appliedKeyword || undefined,
+        entity_type: appliedEntityType || undefined,
+        source_type: sourceType || undefined,
+        classification_id: clsId ? Number(clsId) : undefined,
+        owner: owner || undefined,
+        page: targetPage,
+        page_size: 12,
+      };
+      const key = JSON.stringify(params);
+      if (inflightSearchKeyRef.current === key) return;
+      const seq = searchSeqRef.current + 1;
+      searchSeqRef.current = seq;
+      inflightSearchKeyRef.current = key;
       setLoading(true);
       try {
-        const res = await searchAssets({
-          keyword: keyword.trim() || undefined,
-          entity_type: entityType || undefined,
-          source_type: sourceType || undefined,
-          classification_id: clsId ? Number(clsId) : undefined,
-          owner: owner || undefined,
-          page: targetPage,
-          page_size: 12,
-        });
+        const res = await searchAssets(params);
+        if (seq !== searchSeqRef.current) return;
         setData(res);
       } catch (err) {
-        msg.error(getErrorMessage(err));
+        if (seq === searchSeqRef.current) {
+          msg.error(getErrorMessage(err));
+        }
       } finally {
-        setLoading(false);
+        if (seq === searchSeqRef.current) {
+          inflightSearchKeyRef.current = null;
+          setLoading(false);
+        }
       }
     },
-    [keyword, entityType, sourceType, clsId, owner, page, msg],
+    [appliedKeyword, appliedEntityType, sourceType, clsId, owner, msg],
   );
 
   useEffect(() => {
@@ -64,7 +105,8 @@ export function SearchPage() {
     const nextSourceType = searchParams.get("source_type") || "";
     const nextClsId = searchParams.get("classification_id") || "";
     const nextOwner = searchParams.get("owner") || "";
-    setKeyword((prev) => (prev === nextKeyword ? prev : nextKeyword));
+    setInputValue((prev) => (prev === nextKeyword ? prev : nextKeyword));
+    setAppliedInput((prev) => (prev === nextKeyword ? prev : nextKeyword));
     setEntityType((prev) => (prev === nextEntityType ? prev : nextEntityType));
     setSourceType((prev) => (prev === nextSourceType ? prev : nextSourceType));
     setClsId((prev) => (prev === nextClsId ? prev : nextClsId));
@@ -72,23 +114,39 @@ export function SearchPage() {
     setPage(1);
   }, [searchParams]);
 
-  const syncQuery = () => {
+  const syncQuery = (nextKeyword: string, nextType: string) => {
     const next: Record<string, string> = {};
-    if (keyword.trim()) next.keyword = keyword.trim();
-    if (entityType) next.entity_type = entityType;
+    if (nextKeyword) next.keyword = nextKeyword;
+    if (nextType) next.entity_type = nextType;
     if (sourceType) next.source_type = sourceType;
     if (clsId) next.classification_id = clsId;
     if (owner) next.owner = owner;
     setSearchParams(next);
   };
 
+  const handleSubmit = () => {
+    // 提交时把类型前缀落回筛选状态，输入框只保留查询词，便于继续调整左侧筛选
+    if (parsed.triggered) {
+      setInputValue(parsed.keyword);
+      setEntityType(parsed.entityType);
+    }
+    // 回车 / 点击搜索立即生效，不等防抖
+    setAppliedInput(parsed.triggered ? parsed.keyword : inputValue);
+    setPage(1);
+    syncQuery(effectiveKeyword, effectiveEntityType);
+  };
+
+  const changeEntityType = (next: string) => {
+    if (parsed.triggered) {
+      setInputValue(parsed.keyword);
+    }
+    setAppliedInput(parsed.triggered ? parsed.keyword : inputValue);
+    setEntityType(next);
+    setPage(1);
+  };
+
   const handleOpen = (item: SearchResultItem) => {
-    if (item.entity_type === "table") navigate(`/tables/${item.entity_id}`);
-    else if (item.entity_type === "column" && item.table_id) navigate(`/tables/${item.table_id}`);
-    else if (item.entity_type === "classification")
-      navigate(`/classifications?id=${item.entity_id}`);
-    else if (item.entity_type === "glossary_term") navigate(`/glossary?term_id=${item.entity_id}`);
-    else navigate("/lineage");
+    navigate(buildEntityPath(item.entity_type, item.entity_id, item.table_id));
   };
 
   const facets = data?.facets || {};
@@ -105,30 +163,54 @@ export function SearchPage() {
       />
 
       <div className="ui-card search-hero-card">
-        <Input
-          size="large"
-          prefix={<SearchOutlined className="ui-muted" />}
-          placeholder="输入表名、字段名、注释、标签、术语或负责人..."
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          onPressEnter={() => {
-            setPage(1);
-            syncQuery();
-          }}
-          allowClear
-        />
-        <Button
-          type="primary"
-          size="large"
-          icon={<SearchOutlined />}
-          loading={loading}
-          onClick={() => {
-            setPage(1);
-            syncQuery();
-          }}
-        >
-          搜索
-        </Button>
+        <div className="search-hero-row">
+          <Input
+            size="large"
+            prefix={<SearchOutlined className="ui-muted" />}
+            placeholder="输入关键词搜索，或输入「表 订单」「字段 手机号」限定类型..."
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onPressEnter={handleSubmit}
+            allowClear
+          />
+          <Button
+            type="primary"
+            size="large"
+            icon={<SearchOutlined />}
+            loading={loading}
+            onClick={handleSubmit}
+          >
+            搜索
+          </Button>
+        </div>
+        <div className="search-hero-scope">
+          <div className="search-scope-chips">
+            <button
+              type="button"
+              className={`search-scope-chip ${!effectiveEntityType ? "search-scope-chip-active" : ""}`}
+              onClick={() => changeEntityType("")}
+            >
+              全部
+            </button>
+            {SEARCH_SCOPES.map((item) => (
+              <button
+                key={item.entityType}
+                type="button"
+                className={`search-scope-chip ${
+                  effectiveEntityType === item.entityType ? "search-scope-chip-active" : ""
+                }`}
+                onClick={() => changeEntityType(item.entityType)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="search-scope-hint">
+            {parsed.triggered && activeScope
+              ? `已限定「${activeScope.label}」，仅展示${activeScope.label}结果（前缀 ${inputValue.trim().split(/[\s:：]/)[0]}）`
+              : "类型前缀：输入「表 订单」「table:订单」「字段 手机号」「术语 活跃用户」可只搜索指定类型"}
+          </div>
+        </div>
       </div>
 
       <div className="search-layout">
@@ -136,11 +218,8 @@ export function SearchPage() {
           <div className="search-facet-group">
             <div className="search-facet-title">资产类型</div>
             <div
-              className={`search-facet-option ${!entityType ? "search-facet-option-active" : ""}`}
-              onClick={() => {
-                setEntityType("");
-                setPage(1);
-              }}
+              className={`search-facet-option ${!effectiveEntityType ? "search-facet-option-active" : ""}`}
+              onClick={() => changeEntityType("")}
             >
               <span>全部</span>
               <span className="search-facet-count">{data?.total ?? 0}</span>
@@ -148,11 +227,8 @@ export function SearchPage() {
             {(facets.entity_type || []).map((b) => (
               <div
                 key={b.value}
-                className={`search-facet-option ${entityType === b.value ? "search-facet-option-active" : ""}`}
-                onClick={() => {
-                  setEntityType(entityType === b.value ? "" : b.value);
-                  setPage(1);
-                }}
+                className={`search-facet-option ${effectiveEntityType === b.value ? "search-facet-option-active" : ""}`}
+                onClick={() => changeEntityType(effectiveEntityType === b.value ? "" : b.value)}
               >
                 <span>{ENTITY_TYPE_LABELS[b.value] || b.label}</span>
                 <span className="search-facet-count">{b.count}</span>
@@ -275,40 +351,42 @@ export function SearchPage() {
         </div>
       </div>
 
-      <Modal
+      <EntityModal
+        open={saveModal}
         title="保存当前搜索条件"
-        visible={saveModal}
+        icon={<SaveOutlined />}
+        tone="success"
+        form={saveForm}
+        okText="保存搜索"
         onCancel={() => setSaveModal(false)}
-        onOk={async () => {
-          if (!saveName.trim()) {
-            msg.warning("请输入搜索名称");
-            return;
-          }
+        onFinish={async (vals) => {
+          const filters_json: Record<string, string> = {};
+          if (effectiveEntityType) filters_json.entity_type = effectiveEntityType;
+          if (sourceType) filters_json.source_type = sourceType;
+          if (clsId) filters_json.classification_id = clsId;
+          if (owner) filters_json.owner = owner;
           try {
-            const filters_json: Record<string, string> = {};
-            if (entityType) filters_json.entity_type = entityType;
-            if (sourceType) filters_json.source_type = sourceType;
-            if (clsId) filters_json.classification_id = clsId;
-            if (owner) filters_json.owner = owner;
             await createSavedSearch({
-              name: saveName.trim(),
-              keyword: keyword.trim() || undefined,
+              name: String(vals.name).trim(),
+              keyword: effectiveKeyword || undefined,
               filters_json,
             });
             msg.success("已保存到个人常用搜索");
-            setSaveName("");
             setSaveModal(false);
           } catch (err) {
             msg.error(getErrorMessage(err));
           }
         }}
       >
-        <Input
-          placeholder="例如：核心交易域 PII 表"
-          value={saveName}
-          onChange={(e) => setSaveName(e.target.value)}
-        />
-      </Modal>
+        <Form.Item
+          name="name"
+          label="搜索方案名称"
+          className="form-span-full"
+          rules={[{ required: true, whitespace: true, message: "请输入搜索方案名称" }]}
+        >
+          <Input placeholder="例如：核心交易域 PII 表" maxLength={128} allowClear />
+        </Form.Item>
+      </EntityModal>
     </div>
   );
 }

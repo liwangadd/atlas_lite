@@ -2,11 +2,20 @@
 .search-hero-card {
   padding: var(--ui-space-4) var(--ui-space-5);
   display: flex;
+  flex-direction: column;
+}
+
+.search-hero-row {
+  display: flex;
   align-items: center;
 }
 
-.search-hero-card > * + * {
+.search-hero-row > * + * {
   margin-left: var(--ui-space-2-5);
+}
+
+.search-hero-scope {
+  margin-top: var(--ui-space-2-5);
 }
 
 .search-layout {

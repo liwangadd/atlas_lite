@@ -17,6 +17,12 @@ export function searchAssets(params: SearchParams): Promise<SearchResponse> {
   return get<SearchResponse>("/search", { params });
 }
 
-export function quickSearch(keyword: string): Promise<QuickSearchItem[]> {
-  return get<QuickSearchItem[]>("/search/quick", { params: { keyword, limit: 12 } });
+export function quickSearch(
+  keyword: string,
+  entityType?: string,
+  limit = 12,
+): Promise<QuickSearchItem[]> {
+  const params: Record<string, string | number> = { keyword, limit };
+  if (entityType) params.entity_type = entityType;
+  return get<QuickSearchItem[]>("/search/quick", { params });
 }

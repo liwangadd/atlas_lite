@@ -6,6 +6,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -22,6 +23,8 @@ class TableMeta(Base, IdMixin, SoftDeleteMixin, VersionMixin, TimestampMixin):
     __tablename__ = "table_meta"
     __table_args__ = (
         UniqueConstraint("database_id", "name", "uniq_slot", name="uq_table_meta_db_name_slot"),
+        Index("ix_table_meta_deleted_db_updated", "is_deleted", "database_id", "updated_at"),
+        Index("ix_table_meta_deleted_type", "is_deleted", "table_type"),
     )
 
     name: Mapped[str] = mapped_column(String(128), nullable=False, comment="表名")

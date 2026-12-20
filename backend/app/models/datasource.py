@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
@@ -35,6 +35,7 @@ class DatabaseMeta(Base, IdMixin, SoftDeleteMixin, VersionMixin, TimestampMixin)
     __tablename__ = "database_meta"
     __table_args__ = (
         UniqueConstraint("data_source_id", "name", "uniq_slot", name="uq_database_meta_ds_name_slot"),
+        Index("ix_database_meta_deleted_ds", "is_deleted", "data_source_id"),
     )
 
     name: Mapped[str] = mapped_column(String(128), nullable=False, comment="数据库名")

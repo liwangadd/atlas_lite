@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
-import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, PlusOutlined, TagsOutlined } from "@ant-design/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   createClassification,
@@ -11,6 +11,7 @@ import {
 } from "../api/classification";
 import { ClassificationRead, TaggedAssetItem } from "../api/types";
 import { useAuth } from "../app/authContextValue";
+import { EntityModal } from "../components/EntityModal";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
 import { TagBadge } from "../components/TagBadge";
@@ -105,7 +106,6 @@ export function ClassificationPage() {
     <div className="page-shell">
       <PageHeader
         title="分类标签 (Classifications)"
-        subtitle="管理分级分类标签体系，支持血缘下游与子字段双通道自动传播"
         extra={
           canEdit ? (
             <Button
@@ -201,7 +201,7 @@ export function ClassificationPage() {
               </div>
 
               <div className="ui-card-pad">
-                <div className="dash-kpi-label" style={{ marginBottom: 10 }}>
+                <div className="ui-section-label" style={{ marginBottom: 10 }}>
                   直接挂载资产 ({assets.length})
                 </div>
                 <Table
@@ -217,52 +217,54 @@ export function ClassificationPage() {
         </div>
       </div>
 
-      <Modal
+      <EntityModal
+        open={modalOpen}
         title={editing ? "编辑分类标签" : "新建分类标签"}
-        visible={modalOpen}
+        icon={editing ? <EditOutlined /> : <TagsOutlined />}
+        tone={editing ? "brand" : "purple"}
+        form={form}
+        okText={editing ? "保存修改" : "创建标签"}
         onCancel={() => setModalOpen(false)}
-        onOk={() => void form.submit()}
-        destroyOnClose
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={async (vals) => {
-            try {
-              if (editing) {
-                await updateClassification(editing.id, { ...vals, version: editing.version });
-                msg.success("已更新标签");
-              } else {
-                const created = await createClassification(vals);
-                msg.success("已创建标签");
-                setSelectedId(created.id);
-              }
-              setModalOpen(false);
-              void loadList();
-            } catch (err) {
-              msg.error(getErrorMessage(err));
+        onFinish={async (vals) => {
+          try {
+            if (editing) {
+              await updateClassification(editing.id, { ...vals, version: editing.version });
+              msg.success("已更新标签");
+            } else {
+              const created = await createClassification(vals);
+              msg.success("已创建标签");
+              setSelectedId(created.id);
             }
-          }}
+            setModalOpen(false);
+            void loadList();
+          } catch (err) {
+            msg.error(getErrorMessage(err));
+          }
+        }}
+      >
+        <Form.Item
+          name="name"
+          label="标签名称"
+          rules={[{ required: true, whitespace: true, message: "请输入标签名称" }]}
         >
-          <Form.Item name="name" label="标签名称" rules={[{ required: true }]}>
-            <Input placeholder="例如 PII敏感" />
-          </Form.Item>
-          <Form.Item name="color" label="色位" rules={[{ required: true }]}>
-            <Select options={TAG_COLOR_OPTIONS} />
-          </Form.Item>
-          <Form.Item name="parent_id" label="父分类（可选）">
-            <Select
-              allowClear
-              options={list
-                .filter((c) => !editing || c.id !== editing.id)
-                .map((c) => ({ value: c.id, label: c.name }))}
-            />
-          </Form.Item>
-          <Form.Item name="description" label="说明">
-            <Input.TextArea rows={3} />
-          </Form.Item>
-        </Form>
-      </Modal>
+          <Input placeholder="例如 PII敏感" maxLength={64} allowClear />
+        </Form.Item>
+        <Form.Item name="color" label="色位" rules={[{ required: true, message: "请选择色位" }]}>
+          <Select options={TAG_COLOR_OPTIONS} />
+        </Form.Item>
+        <Form.Item name="parent_id" label="父分类">
+          <Select
+            allowClear
+            placeholder="不选则为顶级分类"
+            options={list
+              .filter((c) => !editing || c.id !== editing.id)
+              .map((c) => ({ value: c.id, label: c.name }))}
+          />
+        </Form.Item>
+        <Form.Item name="description" label="说明" className="form-span-full">
+          <Input.TextArea rows={3} maxLength={512} showCount />
+        </Form.Item>
+      </EntityModal>
     </div>
   );
 }

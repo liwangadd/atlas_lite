@@ -9,7 +9,12 @@ import { PageHeader } from "../components/PageHeader";
 import { useMessageApi } from "../hooks/useMessageApi";
 import { getErrorMessage } from "../utils/error";
 import { EMPTY_TEXT, formatDateTime } from "../utils/format";
-import { AUDIT_ACTION_LABELS, ENTITY_TYPE_LABELS, toLabelOptions } from "../utils/metaOptions";
+import {
+  AUDIT_ACTION_LABELS,
+  ENTITY_TYPE_LABELS,
+  actionTone,
+  toLabelOptions,
+} from "../utils/metaOptions";
 
 const PAGE_SIZE = 20;
 
@@ -86,7 +91,9 @@ export function AuditPage() {
       dataIndex: "action",
       key: "action",
       width: 110,
-      render: (val: string) => <Tag color="blue">{AUDIT_ACTION_LABELS[val] || val}</Tag>,
+      render: (val: string) => (
+        <Tag className={`ui-tone-${actionTone(val)}`}>{AUDIT_ACTION_LABELS[val] || val}</Tag>
+      ),
     },
     {
       title: "实体",
@@ -127,7 +134,6 @@ export function AuditPage() {
     <div className="page-shell">
       <PageHeader
         title="变更审计 (Audit)"
-        subtitle="全平台增删改与标签、术语、传播行为的留痕记录，支持字段级前后快照 diff"
         extra={
           <Button icon={<ReloadOutlined />} onClick={() => void load()}>
             刷新

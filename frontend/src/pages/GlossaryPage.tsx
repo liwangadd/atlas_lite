@@ -21,6 +21,7 @@ import {
 } from "../api/glossary";
 import { GlossaryCategoryRead, GlossaryTermRead, TableListItem } from "../api/types";
 import { useAuth } from "../app/authContextValue";
+import { EntityModal } from "../components/EntityModal";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
 import { useMessageApi } from "../hooks/useMessageApi";
@@ -78,7 +79,6 @@ export function GlossaryPage() {
     <div className="page-shell">
       <PageHeader
         title="业务术语表 (Glossary)"
-        subtitle="统一核心指标口径与业务名词定义，建立与数据表的双向关联"
         extra={
           canEdit ? (
             <>
@@ -243,127 +243,136 @@ export function GlossaryPage() {
       </div>
 
       {/* 新建分类 */}
-      <Modal
+      <EntityModal
+        open={catModal}
         title="新建术语分类"
-        visible={catModal}
+        icon={<FolderAddOutlined />}
+        tone="success"
+        form={catForm}
+        okText="创建分类"
         onCancel={() => setCatModal(false)}
-        onOk={() => void catForm.submit()}
-        destroyOnClose
+        onFinish={async (vals) => {
+          try {
+            await createGlossaryCategory(vals);
+            msg.success("分类创建成功");
+            setCatModal(false);
+            catForm.resetFields();
+            void loadAll();
+          } catch (err) {
+            msg.error(getErrorMessage(err));
+          }
+        }}
       >
-        <Form
-          form={catForm}
-          layout="vertical"
-          onFinish={async (vals) => {
-            try {
-              await createGlossaryCategory(vals);
-              msg.success("分类创建成功");
-              setCatModal(false);
-              catForm.resetFields();
-              void loadAll();
-            } catch (err) {
-              msg.error(getErrorMessage(err));
-            }
-          }}
+        <Form.Item
+          name="name"
+          label="分类名称"
+          rules={[{ required: true, whitespace: true, message: "请输入分类名称" }]}
         >
-          <Form.Item name="name" label="分类名称" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="description" label="分类说明">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-        </Form>
-      </Modal>
+          <Input maxLength={128} allowClear />
+        </Form.Item>
+        <Form.Item name="description" label="分类说明" className="form-span-full">
+          <Input.TextArea rows={3} maxLength={512} showCount />
+        </Form.Item>
+      </EntityModal>
 
       {/* 新建/编辑术语 */}
-      <Modal
+      <EntityModal
+        open={termModal}
         title={editingTerm ? "编辑业务术语" : "新建业务术语"}
-        visible={termModal}
+        icon={editingTerm ? <EditOutlined /> : <PlusOutlined />}
+        tone={editingTerm ? "brand" : "purple"}
+        form={termForm}
+        okText={editingTerm ? "保存修改" : "创建术语"}
         onCancel={() => setTermModal(false)}
-        onOk={() => void termForm.submit()}
-        destroyOnClose
-      >
-        <Form
-          form={termForm}
-          layout="vertical"
-          onFinish={async (vals) => {
-            try {
-              if (editingTerm) {
-                await updateGlossaryTerm(editingTerm.id, { ...vals, version: editingTerm.version });
-                msg.success("术语已更新");
-              } else {
-                await createGlossaryTerm(vals);
-                msg.success("术语已创建");
-              }
-              setTermModal(false);
-              void loadAll();
-            } catch (err) {
-              msg.error(getErrorMessage(err));
+        onFinish={async (vals) => {
+          try {
+            if (editingTerm) {
+              await updateGlossaryTerm(editingTerm.id, { ...vals, version: editingTerm.version });
+              msg.success("术语已更新");
+            } else {
+              await createGlossaryTerm(vals);
+              msg.success("术语已创建");
             }
-          }}
+            setTermModal(false);
+            void loadAll();
+          } catch (err) {
+            msg.error(getErrorMessage(err));
+          }
+        }}
+      >
+        <Form.Item
+          name="category_id"
+          label="所属分类"
+          rules={[{ required: true, message: "请选择所属分类" }]}
         >
-          <Form.Item name="category_id" label="所属分类" rules={[{ required: true }]}>
-            <Select options={categories.map((c) => ({ value: c.id, label: c.name }))} />
-          </Form.Item>
-          <Form.Item name="name" label="术语名称" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="abbreviation" label="英文缩写">
-            <Input placeholder="例如 GMV / DAU" />
-          </Form.Item>
-          <Form.Item name="short_description" label="简短摘要">
-            <Input />
-          </Form.Item>
-          <Form.Item name="long_description" label="详细定义">
-            <Input.TextArea rows={3} />
-          </Form.Item>
-          <Form.Item name="usage_example" label="口径公式 / SQL 示例">
-            <Input.TextArea rows={2} className="ingestion-ddl-area" />
-          </Form.Item>
-          <Form.Item name="owner" label="负责人">
-            <Input />
-          </Form.Item>
-        </Form>
-      </Modal>
+          <Select options={categories.map((c) => ({ value: c.id, label: c.name }))} />
+        </Form.Item>
+        <Form.Item
+          name="name"
+          label="术语名称"
+          rules={[{ required: true, whitespace: true, message: "请输入术语名称" }]}
+        >
+          <Input maxLength={128} allowClear />
+        </Form.Item>
+        <Form.Item name="abbreviation" label="英文缩写">
+          <Input placeholder="例如 GMV / DAU" maxLength={64} allowClear />
+        </Form.Item>
+        <Form.Item name="owner" label="负责人">
+          <Input maxLength={64} allowClear />
+        </Form.Item>
+        <Form.Item name="short_description" label="简短摘要" className="form-span-full">
+          <Input.TextArea rows={2} maxLength={255} showCount />
+        </Form.Item>
+        <Form.Item name="long_description" label="详细定义" className="form-span-full">
+          <Input.TextArea rows={3} />
+        </Form.Item>
+        <Form.Item name="usage_example" label="口径公式 / SQL 示例" className="form-span-full">
+          <Input.TextArea rows={3} className="ingestion-ddl-area" />
+        </Form.Item>
+      </EntityModal>
 
       {/* 关联表 */}
-      <Modal
+      <EntityModal
+        open={!!linkTargetTerm}
         title={`关联数据表 → ${linkTargetTerm?.name || ""}`}
-        visible={!!linkTargetTerm}
+        icon={<LinkOutlined />}
+        tone="success"
+        form={linkForm}
+        okText="确认关联"
         onCancel={() => setLinkTargetTerm(null)}
-        onOk={() => void linkForm.submit()}
-        destroyOnClose
+        onFinish={async (vals) => {
+          if (!linkTargetTerm) return;
+          try {
+            await linkTerm({
+              term_id: linkTargetTerm.id,
+              entity_type: "table",
+              entity_id: vals.table_id,
+            });
+            msg.success("关联成功");
+            setLinkTargetTerm(null);
+            void loadAll();
+          } catch (err) {
+            msg.error(getErrorMessage(err));
+          }
+        }}
       >
-        <Form
-          form={linkForm}
-          layout="vertical"
-          onFinish={async (vals) => {
-            if (!linkTargetTerm) return;
-            try {
-              await linkTerm({
-                term_id: linkTargetTerm.id,
-                entity_type: "table",
-                entity_id: vals.table_id,
-              });
-              msg.success("关联成功");
-              setLinkTargetTerm(null);
-              void loadAll();
-            } catch (err) {
-              msg.error(getErrorMessage(err));
-            }
-          }}
+        <Form.Item
+          name="table_id"
+          label="选择目标表"
+          className="form-span-full"
+          rules={[{ required: true, message: "请选择目标表" }]}
         >
-          <Form.Item name="table_id" label="选择目标表" rules={[{ required: true }]}>
-            <Select
-              showSearch
-              optionFilterProp="label"
-              options={allTables.map((t) => ({
-                value: t.id,
-                label: `${t.database_name}.${t.name}`,
-              }))}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+          <Select
+            showSearch
+            optionFilterProp="label"
+            placeholder="输入关键字搜索数据表"
+            options={allTables.map((t) => ({
+              value: t.id,
+              label: `${t.database_name}.${t.name}`,
+            }))}
+          />
+        </Form.Item>
+      </EntityModal>
     </div>
   );
 }

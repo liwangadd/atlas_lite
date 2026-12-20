@@ -97,7 +97,6 @@ export function SearchPage() {
     <div className="page-shell">
       <PageHeader
         title="全局搜索"
-        subtitle="跨表、字段、标签、业务术语与血缘任务的组合分面检索"
         extra={
           <Button icon={<SaveOutlined />} onClick={() => setSaveModal(true)}>
             保存当前搜索

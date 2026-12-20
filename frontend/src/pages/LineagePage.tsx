@@ -19,6 +19,7 @@ import {
   TableListItem,
 } from "../api/types";
 import { useAuth } from "../app/authContextValue";
+import { EntityModal } from "../components/EntityModal";
 import { LineageGraph } from "../components/LineageGraph";
 import { PageHeader } from "../components/PageHeader";
 import { useMessageApi } from "../hooks/useMessageApi";
@@ -180,7 +181,6 @@ export function LineagePage() {
     <div className="page-shell">
       <PageHeader
         title="数据血缘工作台"
-        subtitle="表级血缘 DAG：源表 → Process/Job → 目标表，基于 SVG + dagre 自动分层布局"
         extra={
           <>
             <Button icon={<ReloadOutlined />} onClick={() => void loadAll()}>
@@ -283,7 +283,7 @@ export function LineagePage() {
             </div>
             <div>{inspectProc.description || "暂无任务说明"}</div>
             <div>
-              <div className="dash-kpi-label" style={{ marginBottom: 6 }}>
+              <div className="ui-section-label" style={{ marginBottom: 6 }}>
                 上游输入表
               </div>
               <div className="ui-tag-flow">
@@ -293,7 +293,7 @@ export function LineagePage() {
               </div>
             </div>
             <div>
-              <div className="dash-kpi-label" style={{ marginBottom: 6 }}>
+              <div className="ui-section-label" style={{ marginBottom: 6 }}>
                 下游输出表
               </div>
               <div className="ui-tag-flow">
@@ -305,7 +305,7 @@ export function LineagePage() {
               </div>
             </div>
             <div>
-              <div className="dash-kpi-label" style={{ marginBottom: 6 }}>
+              <div className="ui-section-label" style={{ marginBottom: 6 }}>
                 转换 SQL
               </div>
               <pre className="td-code-box">{inspectProc.sql_text || "-- 暂无 SQL --"}</pre>
@@ -314,72 +314,79 @@ export function LineagePage() {
         ) : null}
       </Drawer>
 
-      <Modal
+      <EntityModal
+        open={modalOpen}
         title={editingProc ? "编辑血缘任务" : "新增血缘任务"}
-        visible={modalOpen}
+        icon={editingProc ? <EditOutlined /> : <PlusOutlined />}
+        tone={editingProc ? "brand" : "purple"}
+        form={form}
+        okText={editingProc ? "保存修改" : "创建任务"}
         width={640}
         onCancel={() => setModalOpen(false)}
-        onOk={() => void form.submit()}
-        destroyOnClose
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={async (vals) => {
-            try {
-              if (editingProc) {
-                await updateProcess(editingProc.id, { ...vals, version: editingProc.version });
-                msg.success("血缘任务已更新");
-              } else {
-                await createProcess(vals);
-                msg.success("血缘任务已创建");
-              }
-              setModalOpen(false);
-              void loadAll();
-            } catch (err) {
-              msg.error(getErrorMessage(err));
+        onFinish={async (vals) => {
+          try {
+            if (editingProc) {
+              await updateProcess(editingProc.id, { ...vals, version: editingProc.version });
+              msg.success("血缘任务已更新");
+            } else {
+              await createProcess(vals);
+              msg.success("血缘任务已创建");
             }
-          }}
+            setModalOpen(false);
+            void loadAll();
+          } catch (err) {
+            msg.error(getErrorMessage(err));
+          }
+        }}
+      >
+        <Form.Item
+          name="name"
+          label="任务名称"
+          rules={[{ required: true, whitespace: true, message: "请输入任务名称" }]}
         >
-          <Form.Item name="name" label="任务名称" rules={[{ required: true }]}>
-            <Input placeholder="例如 spark_dwd_order_detail" />
-          </Form.Item>
-          <Form.Item name="process_type" label="任务类型" rules={[{ required: true }]}>
-            <Select options={toLabelOptions(PROCESS_TYPE_LABELS)} />
-          </Form.Item>
-          <Form.Item name="input_table_ids" label="源表（Input）">
-            <Select
-              mode="multiple"
-              showSearch
-              optionFilterProp="label"
-              options={allTables.map((t) => ({
-                value: t.id,
-                label: `${t.database_name}.${t.name}`,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item name="output_table_ids" label="目标表（Output）">
-            <Select
-              mode="multiple"
-              showSearch
-              optionFilterProp="label"
-              options={allTables.map((t) => ({
-                value: t.id,
-                label: `${t.database_name}.${t.name}`,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item name="owner" label="负责人">
-            <Input />
-          </Form.Item>
-          <Form.Item name="description" label="描述说明">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <Form.Item name="sql_text" label="转换逻辑 SQL">
-            <Input.TextArea rows={4} className="ingestion-ddl-area" />
-          </Form.Item>
-        </Form>
-      </Modal>
+          <Input placeholder="例如 spark_dwd_order_detail" maxLength={128} allowClear />
+        </Form.Item>
+        <Form.Item
+          name="process_type"
+          label="任务类型"
+          rules={[{ required: true, message: "请选择任务类型" }]}
+        >
+          <Select options={toLabelOptions(PROCESS_TYPE_LABELS)} />
+        </Form.Item>
+        <Form.Item name="owner" label="负责人">
+          <Input maxLength={64} allowClear />
+        </Form.Item>
+        <Form.Item name="input_table_ids" label="源表（Input）" className="form-span-full">
+          <Select
+            mode="multiple"
+            showSearch
+            optionFilterProp="label"
+            placeholder="选择上游输入表"
+            options={allTables.map((t) => ({
+              value: t.id,
+              label: `${t.database_name}.${t.name}`,
+            }))}
+          />
+        </Form.Item>
+        <Form.Item name="output_table_ids" label="目标表（Output）" className="form-span-full">
+          <Select
+            mode="multiple"
+            showSearch
+            optionFilterProp="label"
+            placeholder="选择下游输出表"
+            options={allTables.map((t) => ({
+              value: t.id,
+              label: `${t.database_name}.${t.name}`,
+            }))}
+          />
+        </Form.Item>
+        <Form.Item name="description" label="描述说明" className="form-span-full">
+          <Input.TextArea rows={2} maxLength={512} showCount />
+        </Form.Item>
+        <Form.Item name="sql_text" label="转换逻辑 SQL" className="form-span-full">
+          <Input.TextArea rows={4} className="ingestion-ddl-area" />
+        </Form.Item>
+      </EntityModal>
     </div>
   );
 }

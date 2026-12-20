@@ -112,6 +112,28 @@ export const TAG_COLOR_OPTIONS = [
   { value: "slate", label: "中性灰" },
 ];
 
+/* 审计动作的语义色调（对应原型：新增/导入绿 · 更新蓝 · 标签紫 · 屏蔽橙 · 删除红）
+ * 只收语义，颜色由 CSS tone 类决定，避免散落的 Tag color=。 */
+export type ActionTone = "green" | "blue" | "purple" | "orange" | "red" | "slate";
+
+export const AUDIT_ACTION_TONE: Record<string, ActionTone> = {
+  create: "green",
+  update: "blue",
+  delete: "red",
+  attach_tag: "purple",
+  detach_tag: "purple",
+  block_propagation: "orange",
+  unblock_propagation: "orange",
+  link_term: "blue",
+  unlink_term: "blue",
+  import_ddl: "green",
+  import_batch: "green",
+};
+
+export function actionTone(action: string): ActionTone {
+  return AUDIT_ACTION_TONE[action] || "slate";
+}
+
 export function toLabelOptions(labels: Record<string, string>) {
   return Object.entries(labels).map(([value, label]) => ({ value, label }));
 }

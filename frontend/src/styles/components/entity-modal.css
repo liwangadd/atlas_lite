@@ -1,0 +1,152 @@
+/* ============================================================================
+ * 实体表单弹窗（新建数据源/数据库/表、新增字段）
+ * 统一视觉：图标标题头部 + 扁平两列表单 + 底部操作区。
+ * 色值、圆角、字号、间距全部引用 --ui-* 令牌；布局用 grid，flex 间距用 > * + *。
+ * ========================================================================== */
+
+/* ---- 弹窗容器 ---- */
+.entity-modal .ant-modal-content {
+  overflow: hidden;
+}
+
+.entity-modal .ant-modal-header {
+  padding: var(--ui-space-4) var(--ui-space-5);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.entity-modal .ant-modal-body {
+  padding: var(--ui-space-4) var(--ui-space-5);
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+
+.entity-modal .ant-modal-footer {
+  padding: var(--ui-space-3) var(--ui-space-5);
+  border-top: 1px solid var(--ui-border);
+}
+
+/* ---- 头部：图标 + 标题 ---- */
+.entity-modal-heading {
+  display: flex;
+  align-items: center;
+}
+
+.entity-modal-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ui-radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ui-font-size-lg);
+  flex-shrink: 0;
+  margin-right: var(--ui-space-3);
+  border: 1px solid transparent;
+}
+
+.entity-modal-icon--brand {
+  background: var(--ui-brand-1);
+  border-color: var(--ui-brand-3);
+  color: var(--ui-brand-7);
+}
+
+.entity-modal-icon--success {
+  background: var(--ui-success-bg);
+  border-color: var(--ui-success-border);
+  color: var(--ui-success-text);
+}
+
+.entity-modal-icon--warning {
+  background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+  color: var(--ui-warning-text);
+}
+
+.entity-modal-icon--purple {
+  background: var(--ui-tag-purple-bg);
+  border-color: var(--ui-tag-purple-border);
+  color: var(--ui-tag-purple-text);
+}
+
+.entity-modal-heading-title {
+  font-size: var(--ui-font-size-lg);
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-text-1);
+  line-height: var(--ui-line-height-tight);
+}
+
+/* ---- 扁平两列表单栅格 ---- */
+.entity-modal-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-2) var(--ui-space-4);
+}
+
+/* 占满整行：下拉长选项、文本域、开关行 */
+.entity-modal-form .form-span-full {
+  grid-column: 1 / -1;
+}
+
+/* 开关三列并排 */
+.entity-modal-form .field-switch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--ui-space-3);
+}
+
+.entity-modal-form .ant-form-item {
+  margin-bottom: 0;
+}
+
+.entity-modal-form .ant-form-item-label > label {
+  font-weight: var(--ui-font-weight-medium);
+  color: var(--ui-text-2);
+  font-size: var(--ui-font-size-sm);
+}
+
+/* ---- 开关行：标签与开关左右排布 ---- */
+.entity-modal-form .field-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  background: var(--ui-bg-sunken);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+}
+
+.entity-modal-form .field-switch-label {
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-text-2);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+/* ---- 底部操作区 ---- */
+.entity-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* ---- 窄屏：单列栅格、开关单列、收紧内边距 ---- */
+@media (max-width: 720px) {
+  .entity-modal-form,
+  .entity-modal-form .field-switch-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .entity-modal .ant-modal-header,
+  .entity-modal .ant-modal-body {
+    padding-left: var(--ui-space-4);
+    padding-right: var(--ui-space-4);
+  }
+
+  .entity-modal .ant-modal-footer {
+    padding-left: var(--ui-space-4);
+    padding-right: var(--ui-space-4);
+  }
+
+  .entity-modal .ant-modal-body {
+    max-height: 58vh;
+  }
+}

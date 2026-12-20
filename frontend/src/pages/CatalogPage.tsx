@@ -281,7 +281,6 @@ export function CatalogPage() {
     <div className="page-shell">
       <PageHeader
         title="资产目录"
-        subtitle="按数据源、数据库与表层级浏览、筛选及维护元数据"
         extra={
           <>
             <Button icon={<CloudUploadOutlined />} onClick={() => navigate("/ingestion")}>

@@ -13,6 +13,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/layout.css";
 import "./styles/ui-kit.css";
+import "./styles/components/entity-modal.css";
 import "./styles/pages/catalog.css";
 import "./styles/pages/login.css";
 import "./styles/pages/modules.css";

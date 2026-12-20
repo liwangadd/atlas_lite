@@ -233,7 +233,6 @@ export function IngestionPage() {
     <div className="page-shell">
       <PageHeader
         title="导入与导出 (Ingestion)"
-        subtitle="支持 CREATE TABLE DDL 解析预览、Excel / CSV / JSON 批量导入与元数据导出"
         extra={
           <Button
             icon={<CloudUploadOutlined />}
@@ -377,7 +376,7 @@ export function IngestionPage() {
                     setFile(null);
                   }}
                 >
-                  <p className="dash-kpi-label">
+                  <p className="ui-section-label">
                     <InboxOutlined /> 点击或拖拽文件到此处上传
                   </p>
                   <p className="ui-muted">

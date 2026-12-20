@@ -4,7 +4,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
@@ -438,19 +438,3 @@ def candidate_tagged_table_ids(snap: _PropagationSnapshot) -> Set[int]:
                 candidates.add(nxt_tid)
                 queue.append(nxt_tid)
     return candidates
-
-
-def compute_table_tag_ids_map(
-    db: Session,
-    *,
-    include_columns: bool = True,
-    table_ids: Optional[Iterable[int]] = None,
-) -> Tuple[_PropagationSnapshot, Dict[int, List[EffectiveTagRead]]]:
-    """计算表的有效标签映射；``table_ids`` 给定时只计算这些表（其余表按无标签处理）。"""
-    snap = build_propagation_snapshot(db, include_columns=include_columns)
-    target_ids = snap.table_names.keys() if table_ids is None else table_ids
-    tags_by_table: Dict[int, List[EffectiveTagRead]] = {}
-    for tid in target_ids:
-        if tid in snap.table_names:
-            tags_by_table[tid] = get_effective_tags_for_table(snap, tid)
-    return snap, tags_by_table

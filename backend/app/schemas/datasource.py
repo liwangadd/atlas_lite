@@ -100,7 +100,7 @@ class CatalogTreeNode(BaseModel):
     table_type: Optional[str] = None
     table_count: int = 0
     has_children: bool = False
-    children: List["CatalogTreeNode"] = Field(default_factory=list)
+    children: List[CatalogTreeNode] = Field(default_factory=list)
 
 
 CatalogTreeNode.model_rebuild()

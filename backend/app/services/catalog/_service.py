@@ -345,6 +345,28 @@ def delete_database(db: Session, db_id: int) -> None:
 
 # ── 目录树 ──────────────────────────────────────────────────
 
+def _data_source_tree_node(
+    *,
+    ds_id: int,
+    name: str,
+    cluster_name: Optional[str],
+    source_type: str,
+    table_count: int,
+    has_children: bool,
+) -> CatalogTreeNode:
+    """根层数据源节点：目录树与目录概览共用同一构造，避免两处字段漂移。"""
+    return CatalogTreeNode(
+        key=f"data_source:{ds_id}",
+        node_type="data_source",
+        id=ds_id,
+        title=name,
+        subtitle=cluster_name or source_type.upper(),
+        source_type=source_type,
+        table_count=table_count,
+        has_children=has_children,
+    )
+
+
 def get_catalog_tree(db: Session, parent_key: Optional[str] = None) -> List[CatalogTreeNode]:
     """按层级返回目录树节点；不传 parent_key 时返回根层数据源（子节点懒加载）。"""
     if parent_key:
@@ -353,12 +375,10 @@ def get_catalog_tree(db: Session, parent_key: Optional[str] = None) -> List[Cata
     dss = db.execute(select(DataSource).order_by(DataSource.id.asc())).scalars().all()
     db_counts, tbl_counts = _data_source_count_maps(db)
     return [
-        CatalogTreeNode(
-            key=f"data_source:{ds.id}",
-            node_type="data_source",
-            id=ds.id,
-            title=ds.name,
-            subtitle=ds.cluster_name or ds.source_type.upper(),
+        _data_source_tree_node(
+            ds_id=ds.id,
+            name=ds.name,
+            cluster_name=ds.cluster_name,
             source_type=ds.source_type,
             table_count=tbl_counts.get(ds.id, 0),
             has_children=db_counts.get(ds.id, 0) > 0,
@@ -440,12 +460,10 @@ def get_catalog_overview(db: Session) -> CatalogOverviewRead:
     databases = list_databases(db)
     classifications = list_classifications(db)
     tree_roots = [
-        CatalogTreeNode(
-            key=f"data_source:{ds.id}",
-            node_type="data_source",
-            id=ds.id,
-            title=ds.name,
-            subtitle=ds.cluster_name or ds.source_type.upper(),
+        _data_source_tree_node(
+            ds_id=ds.id,
+            name=ds.name,
+            cluster_name=ds.cluster_name,
             source_type=ds.source_type,
             table_count=ds.table_count,
             has_children=ds.database_count > 0,

@@ -6,7 +6,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError, ValidationError, commit_or_conflict, flush_or_conflict
-from app.models.datasource import DatabaseMeta, DataSource
 from app.models.glossary import EntityTermLink, GlossaryCategory, GlossaryTerm
 from app.models.table_meta import ColumnMeta, TableMeta
 from app.schemas.glossary import (
@@ -20,6 +19,7 @@ from app.schemas.glossary import (
     LinkedAssetRead,
     TermLinkPayload,
 )
+from app.services._asset_lookup import lookup_assets
 from app.services._versioning import claim_version, mark_soft_deleted
 from app.services.audit import compute_diff, record_audit
 
@@ -145,43 +145,15 @@ def _build_linked_assets_map(db: Session, term_ids: List[int]) -> Dict[int, List
         return {}
     # 只按关联记录涉及的 ID 集合回查实体，避免全表加载 18 万字段
     # （原实现每次列表都要扫完 column_meta）
-    table_ids = {lnk.entity_id for lnk in links if lnk.entity_type == "table"}
-    column_ids = {lnk.entity_id for lnk in links if lnk.entity_type == "column"}
-    c_map: Dict[int, Tuple[int, str]] = {}
-    if column_ids:
-        for cid, tid, cname in db.execute(
-            select(ColumnMeta.id, ColumnMeta.table_id, ColumnMeta.name).where(
-                ColumnMeta.id.in_(column_ids), ColumnMeta.is_deleted.is_(False)
-            )
-        ).all():
-            c_map[cid] = (tid, cname)
-            table_ids.add(tid)
-    t_map: Dict[int, Tuple[str, int]] = {}
-    if table_ids:
-        for tid, tname, db_id in db.execute(
-            select(TableMeta.id, TableMeta.name, TableMeta.database_id).where(
-                TableMeta.id.in_(table_ids), TableMeta.is_deleted.is_(False)
-            )
-        ).all():
-            t_map[tid] = (tname, db_id)
-    db_ids = {v[1] for v in t_map.values()}
-    db_map: Dict[int, Tuple[str, int]] = {}
-    if db_ids:
-        for did, dname, ds_id in db.execute(
-            select(DatabaseMeta.id, DatabaseMeta.name, DatabaseMeta.data_source_id).where(
-                DatabaseMeta.id.in_(db_ids), DatabaseMeta.is_deleted.is_(False)
-            )
-        ).all():
-            db_map[did] = (dname, ds_id)
-    ds_ids = {v[1] for v in db_map.values()}
-    ds_map: Dict[int, str] = {}
-    if ds_ids:
-        for dsid, dsname in db.execute(
-            select(DataSource.id, DataSource.name).where(
-                DataSource.id.in_(ds_ids), DataSource.is_deleted.is_(False)
-            )
-        ).all():
-            ds_map[dsid] = dsname
+    lookup = lookup_assets(
+        db,
+        table_ids={lnk.entity_id for lnk in links if lnk.entity_type == "table"},
+        column_ids={lnk.entity_id for lnk in links if lnk.entity_type == "column"},
+    )
+    c_map = lookup.columns
+    t_map = lookup.tables
+    db_map = lookup.databases
+    ds_map = lookup.data_sources
 
     out: Dict[int, List[LinkedAssetRead]] = {}
     for lnk in links:
@@ -422,30 +394,6 @@ def unlink_term(db: Session, link_id: int) -> None:
     )
     db.delete(lnk)
     db.commit()
-
-
-def get_terms_map_by_entities(
-    db: Session,
-) -> Dict[Tuple[str, int], List[GlossaryTermBrief]]:
-    cat_map = {c.id: c.name for c in db.execute(select(GlossaryCategory)).scalars().all()}
-    term_map = {t.id: t for t in db.execute(select(GlossaryTerm)).scalars().all()}
-    links = db.execute(select(EntityTermLink)).scalars().all()
-    out: Dict[Tuple[str, int], List[GlossaryTermBrief]] = {}
-    for lnk in links:
-        t = term_map.get(lnk.term_id)
-        if t is None:
-            continue
-        out.setdefault((lnk.entity_type, lnk.entity_id), []).append(
-            GlossaryTermBrief(
-                id=t.id,
-                name=t.name,
-                category_id=t.category_id,
-                category_name=cat_map.get(t.category_id, ""),
-                abbreviation=t.abbreviation,
-                link_id=lnk.id,
-            )
-        )
-    return out
 
 
 def get_terms_map_for_entities(

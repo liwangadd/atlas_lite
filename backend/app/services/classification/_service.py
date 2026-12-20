@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError, ValidationError, commit_or_conflict, flush_or_conflict
 from app.models.classification import BlockedPropagation, Classification, EntityClassification
-from app.models.datasource import DatabaseMeta, DataSource
 from app.models.table_meta import ColumnMeta, TableMeta
 from app.schemas.classification import (
     AttachTagPayload,
@@ -19,6 +18,7 @@ from app.schemas.classification import (
     TaggedAssetItem,
     UpdateTagAttachmentPayload,
 )
+from app.services._asset_lookup import lookup_assets
 from app.services._versioning import claim_version, mark_soft_deleted
 from app.services.audit import compute_diff, record_audit
 from app.services.classification._propagation import (
@@ -353,43 +353,15 @@ def list_assets_by_classification(db: Session, cls_id: int) -> List[TaggedAssetI
     if not atts:
         return []
     # 只按挂载记录涉及的 ID 集合回查实体，避免全表加载 18 万字段
-    table_ids = {a.entity_id for a in atts if a.entity_type == "table"}
-    column_ids = {a.entity_id for a in atts if a.entity_type == "column"}
-    c_map: Dict[int, Tuple[int, str]] = {}
-    if column_ids:
-        for cid, tid, cname in db.execute(
-            select(ColumnMeta.id, ColumnMeta.table_id, ColumnMeta.name).where(
-                ColumnMeta.id.in_(column_ids), ColumnMeta.is_deleted.is_(False)
-            )
-        ).all():
-            c_map[cid] = (tid, cname)
-            table_ids.add(tid)
-    t_map: Dict[int, Tuple[str, int]] = {}
-    if table_ids:
-        for tid, tname, db_id in db.execute(
-            select(TableMeta.id, TableMeta.name, TableMeta.database_id).where(
-                TableMeta.id.in_(table_ids), TableMeta.is_deleted.is_(False)
-            )
-        ).all():
-            t_map[tid] = (tname, db_id)
-    db_ids = {v[1] for v in t_map.values()}
-    db_map: Dict[int, Tuple[str, int]] = {}
-    if db_ids:
-        for did, dname, ds_id in db.execute(
-            select(DatabaseMeta.id, DatabaseMeta.name, DatabaseMeta.data_source_id).where(
-                DatabaseMeta.id.in_(db_ids), DatabaseMeta.is_deleted.is_(False)
-            )
-        ).all():
-            db_map[did] = (dname, ds_id)
-    ds_ids = {v[1] for v in db_map.values()}
-    ds_map: Dict[int, str] = {}
-    if ds_ids:
-        for dsid, dsname in db.execute(
-            select(DataSource.id, DataSource.name).where(
-                DataSource.id.in_(ds_ids), DataSource.is_deleted.is_(False)
-            )
-        ).all():
-            ds_map[dsid] = dsname
+    lookup = lookup_assets(
+        db,
+        table_ids={a.entity_id for a in atts if a.entity_type == "table"},
+        column_ids={a.entity_id for a in atts if a.entity_type == "column"},
+    )
+    c_map = lookup.columns
+    t_map = lookup.tables
+    db_map = lookup.databases
+    ds_map = lookup.data_sources
 
     items: List[TaggedAssetItem] = []
     for att in atts:

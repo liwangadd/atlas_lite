@@ -1,0 +1,128 @@
+/* 资产目录页 */
+.catalog-layout {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: var(--ui-space-4);
+  align-items: start;
+}
+
+.catalog-tree-panel {
+  position: sticky;
+  top: 76px;
+  max-height: calc(100vh - 104px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.catalog-tree-panel > .ui-card-header {
+  flex: none;
+}
+
+.catalog-tree-actions {
+  display: flex;
+  align-items: center;
+}
+
+.catalog-tree-actions > * + * {
+  margin-left: var(--ui-space-1);
+}
+
+.catalog-tree-body {
+  padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-3);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 目录树表名过长时保持单行：节点内容不收缩、标题不换行，超出部分由容器横向滚动 */
+.catalog-tree-body .ant-tree {
+  width: max-content;
+  min-width: 100%;
+}
+
+.catalog-tree-body .ant-tree .ant-tree-node-content-wrapper {
+  flex: none;
+  white-space: nowrap;
+}
+
+.catalog-tree-body .ant-tree .ant-tree-title {
+  white-space: nowrap;
+}
+
+.catalog-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-border);
+  margin-bottom: calc(-1 * var(--ui-space-2));
+}
+
+.catalog-filter-bar > * {
+  margin-right: var(--ui-space-2-5);
+  margin-bottom: var(--ui-space-2);
+}
+
+.catalog-filter-input {
+  width: 240px;
+}
+
+.catalog-filter-select {
+  width: 150px;
+}
+
+.catalog-table-name {
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-brand-7);
+  cursor: pointer;
+}
+
+.catalog-table-name:hover {
+  text-decoration: underline;
+}
+
+.catalog-table-sub {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+}
+
+.catalog-table-title-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.catalog-table-title-row > * + * {
+  margin-left: var(--ui-space-2);
+}
+
+.catalog-table-cn {
+  display: inline-block;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-3);
+  background: var(--ui-bg-sunken);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  padding: 0 var(--ui-space-1-5);
+  line-height: 20px;
+}
+
+.catalog-tree-title-row {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.catalog-tree-title-row > * + * {
+  margin-left: var(--ui-space-1-5);
+}
+
+.catalog-tree-cn {
+  color: var(--ui-text-4);
+  font-size: var(--ui-font-size-xs);
+}

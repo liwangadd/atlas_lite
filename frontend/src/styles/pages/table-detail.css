@@ -1,0 +1,114 @@
+/* 表详情页 */
+.td-header-card {
+  padding: var(--ui-space-5);
+  background: var(--ui-bg-container);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.td-breadcrumb {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  margin-bottom: var(--ui-space-2);
+  display: flex;
+  align-items: center;
+}
+
+.td-breadcrumb > * + * {
+  margin-left: var(--ui-space-1-5);
+}
+
+.td-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.td-title-left {
+  min-width: 0;
+}
+
+.td-title {
+  margin: 0;
+  font-size: var(--ui-font-size-2xl);
+  font-weight: var(--ui-font-weight-bold);
+  color: var(--ui-text-1);
+}
+
+.td-desc-row {
+  margin-top: var(--ui-space-2);
+  color: var(--ui-text-3);
+  font-size: var(--ui-font-size-sm);
+}
+
+.td-meta-strip {
+  margin-top: var(--ui-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-3);
+  margin-bottom: calc(-1 * var(--ui-space-1-5));
+}
+
+.td-meta-strip > * {
+  margin-right: var(--ui-space-4);
+  margin-bottom: var(--ui-space-1-5);
+}
+
+.td-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--ui-space-3);
+}
+
+.td-code-box {
+  background: var(--ui-bg-sunken);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  font-family: var(--ui-font-family-mono);
+  font-size: var(--ui-font-size-xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--ui-text-2);
+  margin: 0;
+}
+
+.td-prop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  margin-bottom: var(--ui-space-2);
+  background: var(--ui-bg-sunken);
+}
+
+.td-prop-info {
+  min-width: 0;
+}
+
+.td-prop-path {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  margin-top: 4px;
+}
+
+.td-prop-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.td-prop-actions > * + * {
+  margin-left: var(--ui-space-2);
+}
+
+.td-title-cn {
+  font-size: var(--ui-font-size-lg);
+  font-weight: var(--ui-font-weight-medium);
+  color: var(--ui-text-2);
+}

@@ -1,0 +1,285 @@
+/* 工作台骨架布局 */
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--ui-bg-page);
+}
+
+.app-sider {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--ui-sider-w);
+  background: var(--ui-sider-bg);
+  border-right: 1px solid var(--ui-sider-border);
+  display: flex;
+  flex-direction: column;
+  z-index: var(--ui-z-topbar);
+  transition: width var(--ui-motion-base) var(--ui-ease);
+}
+
+.app-sider-collapsed {
+  width: var(--ui-sider-w-collapsed);
+}
+
+.app-brand {
+  height: var(--ui-topbar-h);
+  padding: 0 var(--ui-space-4);
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--ui-sider-border);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.app-brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-brand-6);
+  color: var(--ui-text-inverse);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ui-font-size-md);
+  font-weight: var(--ui-font-weight-bold);
+  flex-shrink: 0;
+}
+
+.app-brand-text {
+  margin-left: var(--ui-space-2-5);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-brand-title {
+  font-size: var(--ui-font-size-md);
+  font-weight: var(--ui-font-weight-bold);
+  color: var(--ui-text-1);
+  line-height: 1.2;
+}
+
+.app-brand-sub {
+  font-size: var(--ui-font-size-2xs);
+  color: var(--ui-text-4);
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.app-sider-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--ui-space-3) var(--ui-space-2);
+}
+
+.app-nav-group-label {
+  font-size: var(--ui-font-size-2xs);
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-text-4);
+  padding: var(--ui-space-2) var(--ui-space-2-5) var(--ui-space-1);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.app-nav-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  padding: var(--ui-space-2) var(--ui-space-2-5);
+  margin-bottom: 2px;
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-sider-text);
+  font-size: var(--ui-font-size-sm);
+  font-weight: var(--ui-font-weight-medium);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background var(--ui-motion-fast) var(--ui-ease),
+    color var(--ui-motion-fast) var(--ui-ease);
+}
+
+.app-nav-item:hover {
+  background: var(--ui-bg-hover);
+  color: var(--ui-text-1);
+}
+
+.app-nav-item-active {
+  background: var(--ui-sider-bg-active);
+  color: var(--ui-sider-text-active);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.app-nav-item-active:hover {
+  background: var(--ui-sider-bg-active);
+  color: var(--ui-sider-text-active);
+}
+
+/* 侧栏收起时：隐藏标签后让图标在选中框内水平居中 */
+.app-sider-collapsed .app-nav-item {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.app-sider-collapsed .app-brand {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.app-sider-collapsed .app-sider-footer {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.app-nav-icon {
+  font-size: var(--ui-font-size-lg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app-nav-label {
+  margin-left: var(--ui-space-2-5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-sider-footer {
+  padding: var(--ui-space-2-5) var(--ui-space-3);
+  border-top: 1px solid var(--ui-sider-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  margin-left: var(--ui-sider-w);
+  display: flex;
+  flex-direction: column;
+  transition: margin-left var(--ui-motion-base) var(--ui-ease);
+}
+
+.app-main-collapsed {
+  margin-left: var(--ui-sider-w-collapsed);
+}
+
+.app-topbar {
+  position: sticky;
+  top: 0;
+  height: var(--ui-topbar-h);
+  padding: 0 var(--ui-space-6);
+  background: var(--ui-bg-container);
+  border-bottom: 1px solid var(--ui-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 50;
+}
+
+.app-topbar-left {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  max-width: 520px;
+}
+
+.app-cmd-trigger {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-bg-sunken);
+  color: var(--ui-text-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease),
+    background var(--ui-motion-fast) var(--ui-ease);
+}
+
+.app-cmd-trigger:hover {
+  border-color: var(--ui-brand-4);
+  background: var(--ui-bg-container);
+  color: var(--ui-text-2);
+}
+
+.app-cmd-trigger-left {
+  display: flex;
+  align-items: center;
+  font-size: var(--ui-font-size-sm);
+}
+
+.app-cmd-trigger-icon {
+  margin-right: var(--ui-space-2);
+}
+
+.app-kbd {
+  font-family: var(--ui-font-family-mono);
+  font-size: var(--ui-font-size-2xs);
+  color: var(--ui-text-4);
+  background: var(--ui-bg-container);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-xs);
+  padding: 1px 6px;
+}
+
+.app-topbar-right {
+  display: flex;
+  align-items: center;
+}
+
+.app-topbar-right > * + * {
+  margin-left: var(--ui-space-3);
+}
+
+.app-user-chip {
+  display: flex;
+  align-items: center;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-md);
+  cursor: pointer;
+  transition: background var(--ui-motion-fast) var(--ui-ease);
+}
+
+.app-user-chip:hover {
+  background: var(--ui-bg-hover);
+}
+
+.app-user-meta {
+  margin-left: var(--ui-space-2);
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.app-user-name {
+  font-size: var(--ui-font-size-sm);
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-text-1);
+}
+
+.app-user-role {
+  font-size: var(--ui-font-size-2xs);
+  color: var(--ui-text-4);
+}
+
+.app-content {
+  flex: 1;
+  padding: var(--ui-space-5) var(--ui-space-6) var(--ui-space-8);
+  max-width: var(--ui-content-max);
+  width: 100%;
+  margin: 0 auto;
+}

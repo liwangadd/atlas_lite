@@ -1,0 +1,146 @@
+/* 登录页样式 */
+.login-screen {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(380px, 0.85fr);
+  background: var(--ui-bg-container);
+}
+
+.login-brand-panel {
+  position: relative;
+  overflow: hidden;
+  padding: var(--ui-space-8) 56px;
+  background: var(--ui-login-gradient);
+  color: var(--ui-text-inverse);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.login-deco-circle-a {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-login-deco-a);
+  top: -120px;
+  right: -110px;
+  pointer-events: none;
+}
+
+.login-deco-circle-b {
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-login-deco-b);
+  bottom: -90px;
+  left: -80px;
+  pointer-events: none;
+}
+
+.login-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--ui-font-size-lg);
+  font-weight: var(--ui-font-weight-bold);
+  letter-spacing: 0.02em;
+}
+
+.login-brand-badge-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-text-inverse);
+  color: var(--ui-brand-8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: var(--ui-space-3);
+  font-weight: var(--ui-font-weight-bold);
+}
+
+.login-hero-title {
+  margin: 0 0 var(--ui-space-4);
+  font-size: 36px;
+  font-weight: var(--ui-font-weight-bold);
+  line-height: 1.2;
+  color: var(--ui-text-inverse);
+}
+
+.login-hero-desc {
+  margin: 0 0 var(--ui-space-6);
+  font-size: var(--ui-font-size-md);
+  line-height: 1.7;
+  color: var(--ui-brand-2);
+  max-width: 520px;
+}
+
+.login-feature-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+  max-width: 520px;
+}
+
+.login-feature-item {
+  padding: var(--ui-space-3);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-login-deco-a);
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-text-inverse);
+}
+
+.login-brand-footer {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-brand-3);
+}
+
+.login-form-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ui-space-8);
+  background: var(--ui-bg-page);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--ui-bg-container);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  padding: var(--ui-space-8) var(--ui-space-6);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.login-card-title {
+  margin: 0 0 var(--ui-space-1);
+  font-size: var(--ui-font-size-2xl);
+  font-weight: var(--ui-font-weight-bold);
+  color: var(--ui-text-1);
+}
+
+.login-card-sub {
+  margin: 0 0 var(--ui-space-6);
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-text-4);
+}
+
+.login-demo-box {
+  margin-top: var(--ui-space-5);
+  padding-top: var(--ui-space-4);
+  border-top: 1px solid var(--ui-border);
+}
+
+.login-demo-title {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  margin-bottom: var(--ui-space-2);
+}
+
+.login-demo-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-space-2);
+}

@@ -1,0 +1,51 @@
+# Atlas Lite — 简版数据库元数据管理平台
+
+参考 Apache Atlas 基础核心能力构建的数据库元数据管理平台，工程架构与 LLM 协作文档规范对齐 `cadre-mgr`。
+
+## 核心能力
+
+- **资产目录与详情**：数据源/实例 → 数据库 → 表/视图 → 字段四级元模型，支持自定义 JSON 扩展属性、表结构内联编辑、负责人维护。
+- **全局搜索与命令面板**：多维 Facet 组合筛选（类型、数据源、库、标签、负责人），支持 `Cmd/Ctrl+K` 全局快捷跳转。
+- **分类标签与双通道传播**：支持分级标签分类、表/列挂载、独立开关「向下游血缘传播」与「向子字段传播」、目标端只读溯源路径展示与单点屏蔽。
+- **表级数据血缘**：`源表 → Process/Job → 目标表` 模型，前端自研 SVG + `dagre` 自动分层布局，支持缩放/平移/上下游高亮、纵横布局切换、全屏、节点拖拽、小地图导航与边维护。
+- **业务术语表 Glossary**：分类树 + 术语定义 + 与表/列双向关联。
+- **DDL 导入与批量导入导出**：粘贴 `CREATE TABLE` SQL 一键解析预览并入库；支持 Excel / CSV / JSON 导入导出。
+- **变更审计 Audit**：增删改留痕、字段级前后快照 diff 查看。
+- **收藏夹与保存搜索**：支持资产收藏与常用多维搜索条件保存。
+- **轻量认证与角色权限**：JWT 登录，内置 `admin`（管理员）、`steward`（数据管家）、`viewer`（只读访客）。
+
+## 快速开始
+
+```bash
+# 1. 准备开发依赖（创建 .venv、安装前后端依赖）
+./bin/prepare-dev.sh
+
+# 2. 初始化数据库迁移并写入演示数据
+./bin/run.sh seed
+
+# 3. 启动前后端开发服务
+./bin/run.sh
+```
+
+默认地址：
+- 前端工作台：`http://localhost:5173`
+- 后端 API：`http://localhost:8080`
+- Swagger 文档：`http://localhost:8080/docs`
+
+默认演示账号：
+- 管理员：`admin` / `admin123`
+- 数据管家：`steward` / `steward123`
+- 只读访客：`viewer` / `viewer123`
+
+## 常用脚本
+
+```bash
+./bin/prepare-dev.sh [backend|frontend]
+./bin/run.sh [backend|frontend|seed]
+./bin/build.sh [backend|frontend]
+bash bin/check-consistency.sh
+```
+
+## 文档导航
+
+协作开发请优先阅读根目录 [AGENTS.md](AGENTS.md)（唯一入口）。

@@ -1,7 +1,9 @@
-/* 资产目录页 */
+/* 资产目录页：概览带 + 分类导航 + 搜索筛选 + 表格/卡片双视图 */
+
+/* ---------- 布局骨架 ---------- */
 .catalog-layout {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 264px minmax(0, 1fr);
   gap: var(--ui-space-4);
   align-items: start;
 }
@@ -15,88 +17,454 @@
   overflow: hidden;
 }
 
-.catalog-tree-panel > .ui-card-header {
+/* ---------- 概览带 ---------- */
+.catalog-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+}
+
+.catalog-overview-item {
+  display: flex;
+  align-items: center;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  background: var(--ui-bg-container);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+
+.catalog-overview-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 18%;
+  bottom: 18%;
+  width: 3px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-brand-5);
+}
+
+.catalog-overview-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--ui-radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ui-font-size-xl);
+  flex-shrink: 0;
+}
+
+.catalog-overview-icon.is-brand {
+  background: var(--ui-brand-1);
+  color: var(--ui-brand-7);
+}
+
+.catalog-overview-icon.is-success {
+  background: var(--ui-success-bg);
+  color: var(--ui-success-text);
+}
+
+.catalog-overview-icon.is-purple {
+  background: var(--ui-tag-purple-bg);
+  color: var(--ui-tag-purple-text);
+}
+
+.catalog-overview-icon.is-warning {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning-text);
+}
+
+.catalog-overview-text {
+  display: flex;
+  flex-direction: column;
+  margin-left: var(--ui-space-3);
+  min-width: 0;
+}
+
+.catalog-overview-value {
+  font-size: var(--ui-font-size-2xl);
+  font-weight: var(--ui-font-weight-bold);
+  color: var(--ui-text-1);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-overview-label {
+  margin-top: 2px;
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+}
+
+/* ---------- 分类导航面板 ---------- */
+.catalog-nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ui-space-3) var(--ui-space-3);
+  border-bottom: 1px solid var(--ui-border);
   flex: none;
 }
 
-.catalog-tree-actions {
-  display: flex;
-  align-items: center;
+.catalog-nav-segment {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.catalog-tree-actions > * + * {
-  margin-left: var(--ui-space-1);
-}
-
-.catalog-tree-body {
-  padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-3);
+.catalog-nav-body {
+  padding: var(--ui-space-2) var(--ui-space-2) var(--ui-space-3);
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
 }
 
-/* 目录树表名过长时保持单行：节点内容不收缩、标题不换行，超出部分由容器横向滚动 */
-.catalog-tree-body .ant-tree {
+/* 切 tab 时保留面板实例（尤其目录树），仅隐藏而非卸载，避免展开粒度重置 */
+.catalog-nav-body[hidden] {
+  display: none;
+}
+
+.catalog-nav-all {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-2) var(--ui-space-2-5);
+  margin-bottom: var(--ui-space-2);
+  cursor: pointer;
+  text-align: left;
+  color: var(--ui-text-2);
+  font-size: var(--ui-font-size-sm);
+  font-weight: var(--ui-font-weight-medium);
+  transition: background var(--ui-motion-fast) var(--ui-ease);
+}
+
+.catalog-nav-all:hover {
+  background: var(--ui-bg-hover);
+}
+
+.catalog-nav-all.is-active {
+  background: var(--ui-bg-selected);
+  border-color: var(--ui-brand-3);
+  color: var(--ui-brand-7);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.catalog-nav-all-icon {
+  font-size: var(--ui-font-size-lg);
+  color: var(--ui-brand-6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.catalog-nav-all-label {
+  margin-left: var(--ui-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 var(--ui-space-1-5);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-text-4);
+  font-size: var(--ui-font-size-2xs);
+  font-weight: var(--ui-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  margin-left: var(--ui-space-2);
+  flex-shrink: 0;
+}
+
+.catalog-nav-all.is-active .catalog-nav-count {
+  background: var(--ui-brand-2);
+  color: var(--ui-brand-7);
+}
+
+/* 目录树表名过长时保持单行，超出由容器横向滚动 */
+.catalog-nav-body .ant-tree {
   width: max-content;
   min-width: 100%;
 }
 
-.catalog-tree-body .ant-tree .ant-tree-node-content-wrapper {
+.catalog-nav-body .ant-tree .ant-tree-node-content-wrapper {
   flex: none;
   white-space: nowrap;
 }
 
-.catalog-tree-body .ant-tree .ant-tree-title {
+.catalog-nav-body .ant-tree .ant-tree-title {
   white-space: nowrap;
 }
 
-.catalog-filter-bar {
+/* ---------- 分类标签列表 ---------- */
+.catalog-class-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-2) var(--ui-space-2-5);
+  margin-bottom: 2px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ui-text-2);
+  font-size: var(--ui-font-size-sm);
+  transition: background var(--ui-motion-fast) var(--ui-ease);
+}
+
+.catalog-class-item:hover {
+  background: var(--ui-bg-hover);
+}
+
+.catalog-class-item.is-active {
+  background: var(--ui-bg-selected);
+  border-color: var(--ui-brand-3);
+  color: var(--ui-brand-7);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.catalog-class-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ui-radius-pill);
+  flex-shrink: 0;
+}
+
+.catalog-class-item-label {
+  margin-left: var(--ui-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-class-item-count {
+  flex-shrink: 0;
+  color: var(--ui-text-4);
+  font-size: var(--ui-font-size-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-nav-empty {
+  padding: var(--ui-space-6) var(--ui-space-3);
+  text-align: center;
+  color: var(--ui-text-4);
+  font-size: var(--ui-font-size-sm);
+}
+
+/* 树节点标题行（跨页面复用，保持不变） */
+.catalog-tree-title-row {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.catalog-tree-title-row > * + * {
+  margin-left: var(--ui-space-1-5);
+}
+
+.catalog-tree-cn {
+  color: var(--ui-text-4);
+  font-size: var(--ui-font-size-xs);
+}
+
+/* ---------- 浏览主区 ---------- */
+.catalog-browser {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.catalog-search-area {
+  padding: var(--ui-space-4) var(--ui-space-4) var(--ui-space-3);
+}
+
+.catalog-search-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  padding: var(--ui-space-3) var(--ui-space-4);
-  border-bottom: 1px solid var(--ui-border);
   margin-bottom: calc(-1 * var(--ui-space-2));
+  margin-right: calc(-1 * var(--ui-space-2));
 }
 
-.catalog-filter-bar > * {
-  margin-right: var(--ui-space-2-5);
+.catalog-search-row > * {
+  margin-right: var(--ui-space-2);
   margin-bottom: var(--ui-space-2);
 }
 
-.catalog-filter-input {
-  width: 240px;
+.catalog-search-input {
+  flex: 1 1 260px;
+  min-width: 200px;
 }
 
 .catalog-filter-select {
   width: 150px;
+  flex: 0 0 auto;
 }
 
-.catalog-table-name {
-  font-weight: var(--ui-font-weight-semibold);
+.catalog-mobile-filter-btn {
+  display: none;
+}
+
+.catalog-filter-meta {
+  margin-top: var(--ui-space-1);
+  min-height: 24px;
+}
+
+.catalog-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: calc(-1 * var(--ui-space-1-5));
+  margin-right: calc(-1 * var(--ui-space-1-5));
+}
+
+.catalog-chips > * {
+  margin-right: var(--ui-space-1-5);
+  margin-bottom: var(--ui-space-1-5);
+}
+
+.catalog-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ui-brand-3);
+  background: var(--ui-brand-1);
   color: var(--ui-brand-7);
+  border-radius: var(--ui-radius-pill);
+  padding: 2px var(--ui-space-2);
+  font-size: var(--ui-font-size-xs);
+  font-weight: var(--ui-font-weight-medium);
   cursor: pointer;
+  transition: background var(--ui-motion-fast) var(--ui-ease);
 }
 
-.catalog-table-name:hover {
-  text-decoration: underline;
+.catalog-chip:hover {
+  background: var(--ui-brand-2);
 }
 
-.catalog-table-sub {
+.catalog-chip-close {
+  margin-left: var(--ui-space-1-5);
+  font-size: var(--ui-font-size-md);
+  line-height: 1;
+  opacity: 0.7;
+}
+
+.catalog-filter-hint {
+  display: inline-flex;
+  align-items: center;
   font-size: var(--ui-font-size-xs);
   color: var(--ui-text-4);
 }
 
-.catalog-table-title-row {
+.catalog-filter-hint .anticon {
+  margin-right: var(--ui-space-1);
+}
+
+.catalog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  border-top: 1px solid var(--ui-border);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg-sunken);
+}
+
+.catalog-toolbar-stat {
   display: flex;
   align-items: center;
   min-width: 0;
 }
 
-.catalog-table-title-row > * + * {
+.catalog-result-count {
+  font-size: var(--ui-font-size-sm);
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-result-scope {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  margin-left: var(--ui-space-1);
+}
+
+.catalog-view-switch .ant-segmented-item {
+  min-width: 36px;
+}
+
+/* ---------- 表格视图 ---------- */
+.catalog-table-wrap {
+  padding: var(--ui-space-2) var(--ui-space-4) var(--ui-space-4);
+}
+
+.catalog-asset-cell {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.catalog-asset-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-brand-1);
+  color: var(--ui-brand-7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ui-font-size-md);
+  flex-shrink: 0;
+}
+
+.catalog-asset-cell-main {
+  margin-left: var(--ui-space-2-5);
+  min-width: 0;
+}
+
+.catalog-asset-name-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.catalog-asset-name-row > * + * {
   margin-left: var(--ui-space-2);
 }
 
+.catalog-asset-name {
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-brand-7);
+  cursor: pointer;
+  font-family: var(--ui-font-family-mono);
+  font-size: var(--ui-font-size-sm);
+}
+
+.catalog-asset-name:hover {
+  text-decoration: underline;
+}
+
+.catalog-asset-path {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  margin-top: 2px;
+}
+
+/* 中文名胶囊（跨页面复用，保持不变） */
 .catalog-table-cn {
   display: inline-block;
   max-width: 150px;
@@ -112,17 +480,217 @@
   line-height: 20px;
 }
 
-.catalog-tree-title-row {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
+/* 表名/副标题样式（FavoritesPage 复用，保持不变） */
+.catalog-table-name {
+  font-weight: var(--ui-font-weight-semibold);
+  color: var(--ui-brand-7);
+  cursor: pointer;
 }
 
-.catalog-tree-title-row > * + * {
-  margin-left: var(--ui-space-1-5);
+.catalog-table-name:hover {
+  text-decoration: underline;
 }
 
-.catalog-tree-cn {
-  color: var(--ui-text-4);
+.catalog-table-sub {
   font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+}
+
+/* ---------- 卡片视图 ---------- */
+.catalog-card-view {
+  padding: var(--ui-space-4);
+}
+
+.catalog-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--ui-space-3);
+}
+
+.catalog-asset-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  background: var(--ui-bg-container);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease),
+    box-shadow var(--ui-motion-fast) var(--ui-ease);
+}
+
+.catalog-asset-card:hover {
+  border-color: var(--ui-brand-4);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.catalog-card-top {
+  display: flex;
+  align-items: center;
+}
+
+.catalog-card-top > * + * {
+  margin-left: var(--ui-space-2);
+}
+
+.catalog-card-type {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-3);
+  background: var(--ui-neutral-bg);
+  border-radius: var(--ui-radius-pill);
+  padding: 1px var(--ui-space-2);
+}
+
+.catalog-card-fav {
+  margin-left: auto;
+}
+
+.catalog-card-name {
+  margin-top: var(--ui-space-3);
+  font-size: var(--ui-font-size-md);
+  font-weight: var(--ui-font-weight-semibold);
+  font-family: var(--ui-font-family-mono);
+  color: var(--ui-brand-7);
+  cursor: pointer;
+  word-break: break-all;
+}
+
+.catalog-card-name:hover {
+  text-decoration: underline;
+}
+
+.catalog-card-display {
+  margin-top: var(--ui-space-1-5);
+  min-height: 20px;
+}
+
+.catalog-card-desc {
+  margin-top: var(--ui-space-2);
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-text-3);
+  line-height: var(--ui-line-height-base);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 40px;
+}
+
+.catalog-card-tags {
+  margin-top: var(--ui-space-3);
+  min-height: 22px;
+}
+
+.catalog-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--ui-space-3);
+  padding-top: var(--ui-space-2);
+  border-top: 1px solid var(--ui-border);
+}
+
+.catalog-card-path {
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-text-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.catalog-card-time {
+  font-size: var(--ui-font-size-2xs);
+  color: var(--ui-text-4);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  margin-left: var(--ui-space-2);
+}
+
+.catalog-card-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: var(--ui-space-4);
+}
+
+.catalog-card-pagination > * + * {
+  margin-left: var(--ui-space-2);
+}
+
+.catalog-page-indicator {
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-text-3);
+  font-variant-numeric: tabular-nums;
+  min-width: 56px;
+  text-align: center;
+}
+
+/* ---------- 移动端抽屉导航 ---------- */
+.catalog-nav-drawer .ant-drawer-body {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1180px) {
+  .catalog-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .catalog-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .catalog-tree-panel {
+    display: none;
+  }
+
+  .catalog-mobile-filter-btn {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 600px) {
+  .catalog-overview {
+    gap: var(--ui-space-2);
+  }
+
+  .catalog-overview-item {
+    padding: var(--ui-space-2-5) var(--ui-space-3);
+  }
+
+  .catalog-overview-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .catalog-overview-value {
+    font-size: var(--ui-font-size-xl);
+  }
+
+  .catalog-search-area,
+  .catalog-table-wrap,
+  .catalog-card-view {
+    padding-left: var(--ui-space-3);
+    padding-right: var(--ui-space-3);
+  }
+
+  .catalog-search-input {
+    flex-basis: 100%;
+  }
+
+  .catalog-filter-select {
+    flex: 1 1 120px;
+    width: auto;
+  }
+
+  .catalog-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

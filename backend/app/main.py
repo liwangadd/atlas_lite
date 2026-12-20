@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -16,9 +17,19 @@ from app.core.request_context import (
     reset_request_context,
     set_request_context,
 )
+from app.db.session import SessionLocal
+from app.services.auth import ensure_initial_admin
 
 setup_logging()
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_application: FastAPI):
+    """服务启动时确保初始管理员存在，避免全新库无可用账号。"""
+    with SessionLocal() as db:
+        ensure_initial_admin(db)
+    yield
 
 
 def create_app() -> FastAPI:
@@ -32,6 +43,7 @@ def create_app() -> FastAPI:
         docs_url=docs_url,
         redoc_url=redoc_url,
         openapi_url=openapi_url,
+        lifespan=lifespan,
     )
 
     application.add_middleware(

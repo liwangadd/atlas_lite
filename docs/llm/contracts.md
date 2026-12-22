@@ -59,8 +59,8 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
 - 表 `display_name` 为「中文展示名」：资产目录表名旁、目录树节点、全局搜索/快速搜索结果与表详情标题区均展示；搜索结果项与快速搜索项通过 `display_name` 字段返回。
 - 字段 `ColumnMeta` 含三个中文元数据字段：
   - `comment`：字段中文名（原「注释说明」，DDL 的 `COMMENT` 解析写入此处）；
-  - `description`：字段说明，长文本，最多 512 字符，前端在字段表格中默认两行折叠、可展开查看全文；
-  - `remark`：字段备注，长文本，最多 512 字符，展示方式同 `description`。
+  - `description`：字段说明，`TEXT` 长文本（不限制字符数），前端在字段表格中默认两行折叠、可展开查看全文；
+  - `remark`：字段备注，`TEXT` 长文本（不限制字符数），展示方式同 `description`。
 - `ColumnCreate` / `ColumnUpdate` / `ColumnRead` 均包含 `comment`、`description`、`remark`；批量导入导出（CSV / Excel / JSON）使用 `column_comment`、`column_description`、`column_remark` 列名。
 - 搜索关键词匹配字段时同时覆盖 `comment`、`description`、`remark`，并匹配字段名与 `data_type`；**不匹配所属表名/表展示名**（按表名搜字段不得带出该表全部字段，表由表类型结果命中）。
 - 字段名与 `data_type` 按子串匹配（`order` 可命中 `order_id`、`last_order_at`）；`comment` / `description` / `remark` 按词边界匹配：ASCII 关键词以字母数字下划线为词边界，不命中 `order_status`、`dwd_order_detail` 中的 `order`，中文等非 ASCII 关键词仍按子串匹配。

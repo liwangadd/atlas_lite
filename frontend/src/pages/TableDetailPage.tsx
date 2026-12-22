@@ -1164,10 +1164,7 @@ export function TableDetailPage() {
                         <ExpandableText text={col.description} className="td-fdesc" />
                       ) : null}
                       {col.remark ? (
-                        <div className="td-fremark">
-                          <b>备注：</b>
-                          {col.remark}
-                        </div>
+                        <ExpandableText text={col.remark} prefix="备注：" className="td-fremark" />
                       ) : null}
                       {!col.comment && !col.description && !col.remark ? (
                         <div className="td-fcomment td-empty-cell">{EMPTY_TEXT}</div>
@@ -1233,10 +1230,11 @@ export function TableDetailPage() {
                                 <ExpandableText text={col.description} className="td-fdesc" />
                               ) : null}
                               {col.remark ? (
-                                <div className="td-fremark">
-                                  <b>备注：</b>
-                                  {col.remark}
-                                </div>
+                                <ExpandableText
+                                  text={col.remark}
+                                  prefix="备注："
+                                  className="td-fremark"
+                                />
                               ) : null}
                               {!col.comment && !col.description && !col.remark ? (
                                 <span className="td-empty-cell">{EMPTY_TEXT}</span>
@@ -1859,24 +1857,18 @@ export function TableDetailPage() {
             <SwitchField label="分区键" />
           </Form.Item>
         </div>
-        <Form.Item
-          name="description"
-          label="字段说明"
-          rules={[{ max: 512, message: "最多 512 个字符" }]}
-        >
+        <Form.Item name="description" label="字段说明">
           <Input.TextArea
-            maxLength={512}
             showCount
             autoSize={{ minRows: 3, maxRows: 8 }}
-            placeholder="说明字段业务含义、取值口径与计算逻辑（最多 512 字符）"
+            placeholder="说明字段业务含义、取值口径与计算逻辑"
           />
         </Form.Item>
-        <Form.Item name="remark" label="备注" rules={[{ max: 512, message: "最多 512 个字符" }]}>
+        <Form.Item name="remark" label="备注">
           <Input.TextArea
-            maxLength={512}
             showCount
             autoSize={{ minRows: 3, maxRows: 8 }}
-            placeholder="补充注意事项、特殊场景或维护说明（最多 512 字符）"
+            placeholder="补充注意事项、特殊场景或维护说明"
           />
         </Form.Item>
       </EntityModal>

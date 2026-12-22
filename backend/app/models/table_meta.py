@@ -62,10 +62,8 @@ class ColumnMeta(Base, IdMixin, SoftDeleteMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(String(128), nullable=False, comment="字段名")
     data_type: Mapped[str] = mapped_column(String(128), nullable=False, comment="字段类型")
     comment: Mapped[Optional[str]] = mapped_column(String(512), nullable=True, comment="字段中文名")
-    description: Mapped[Optional[str]] = mapped_column(
-        String(512), nullable=True, comment="字段说明"
-    )
-    remark: Mapped[Optional[str]] = mapped_column(String(512), nullable=True, comment="字段备注")
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True, comment="字段说明")
+    remark: Mapped[Optional[str]] = mapped_column(Text, nullable=True, comment="字段备注")
     ordinal_position: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0"), comment="字段顺序"
     )

@@ -10,7 +10,7 @@
 | `data_source` | 数据源/集群实例 | `is_deleted` + `uniq_slot` + `version` | `uq_data_source_name_slot (name, uniq_slot)` |
 | `database_meta` | 数据库 | `is_deleted` + `uniq_slot` + `version` | `uq_database_meta_ds_name_slot (data_source_id, name, uniq_slot)` |
 | `table_meta` | 表 / 视图 / 外部表 / 物化视图 | `is_deleted` + `uniq_slot` + `version` | `uq_table_meta_db_name_slot (database_id, name, uniq_slot)` |
-| `column_meta` | 字段元信息（`comment` 中文名、`description` 字段说明、`remark` 备注） | `is_deleted` + `uniq_slot` | `uq_column_meta_table_name_slot (table_id, name, uniq_slot)` |
+| `column_meta` | 字段元信息（`comment` 中文名、`description` 字段说明 `TEXT`、`remark` 备注 `TEXT`） | `is_deleted` + `uniq_slot` | `uq_column_meta_table_name_slot (table_id, name, uniq_slot)` |
 | `classification` | 分类标签定义（支持 `parent_id` 分级） | `is_deleted` + `uniq_slot` + `version` | `uq_classification_name_slot (name, uniq_slot)` |
 | `entity_classification` | 实体直接挂载标签（含双通道传播开关） | 物理删除 | `uq_entity_classification_key (entity_type, entity_id, classification_id)` |
 | `blocked_propagation` | 目标节点对传播标签的单点屏蔽 | 物理删除 | `uq_blocked_propagation_key (entity_type, entity_id, classification_id, source_entity_type, source_entity_id)` |

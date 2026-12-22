@@ -15,8 +15,8 @@ class ColumnCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=128)
     data_type: str = Field(..., min_length=1, max_length=128)
     comment: Optional[str] = Field(default=None, max_length=512)
-    description: Optional[str] = Field(default=None, max_length=512)
-    remark: Optional[str] = Field(default=None, max_length=512)
+    description: Optional[str] = None
+    remark: Optional[str] = None
     ordinal_position: int = 0
     is_primary_key: bool = False
     is_nullable: bool = True
@@ -29,8 +29,8 @@ class ColumnUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=128)
     data_type: Optional[str] = Field(default=None, min_length=1, max_length=128)
     comment: Optional[str] = Field(default=None, max_length=512)
-    description: Optional[str] = Field(default=None, max_length=512)
-    remark: Optional[str] = Field(default=None, max_length=512)
+    description: Optional[str] = None
+    remark: Optional[str] = None
     ordinal_position: Optional[int] = None
     is_primary_key: Optional[bool] = None
     is_nullable: Optional[bool] = None

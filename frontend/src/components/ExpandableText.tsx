@@ -4,10 +4,11 @@ interface ExpandableTextProps {
   text?: string | null;
   emptyText?: string;
   className?: string;
+  prefix?: string;
 }
 
 /** 长文本默认折叠为两行，可点击展开查看全文；未溢出时不显示切换按钮。 */
-export function ExpandableText({ text, emptyText = "—", className }: ExpandableTextProps) {
+export function ExpandableText({ text, emptyText = "—", className, prefix }: ExpandableTextProps) {
   const content = (text || "").trim();
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
@@ -41,6 +42,7 @@ export function ExpandableText({ text, emptyText = "—", className }: Expandabl
         }`}
         title={expanded ? undefined : content}
       >
+        {prefix ? <b>{prefix}</b> : null}
         {content}
       </span>
       {overflowing ? (

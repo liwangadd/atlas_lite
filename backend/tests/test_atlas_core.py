@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.core.security import verify_password
 from app.db.session import SessionLocal
 from app.main import app
+from app.models.table_meta import ColumnMeta
 from app.models.user import User
 from app.services.auth import ensure_initial_admin
 from tests.conftest import auth_headers
@@ -1697,3 +1698,66 @@ def test_classification_assets_pagination(client):
     after = client.get(url, params={"page_size": 10}, headers=ah).json()
     assert after["total"] == 2
     assert all(i["table_id"] != table_ids[0] for i in after["items"])
+
+
+def test_column_description_and_remark_support_long_text(client):
+    ah = auth_headers(client, "admin", "admin123")
+    ds_id = client.post(
+        "/api/v1/catalog/data-sources",
+        json={"name": "ds_long_column_text", "source_type": "mysql"},
+        headers=ah,
+    ).json()["id"]
+    db_id = client.post(
+        "/api/v1/catalog/databases",
+        json={"data_source_id": ds_id, "name": "db_long_column_text"},
+        headers=ah,
+    ).json()["id"]
+
+    long_desc = "字段业务口径说明" * 120
+    long_remark = "特殊场景维护备注" * 120
+    assert len(long_desc) > 512 and len(long_remark) > 512
+    created = client.post(
+        "/api/v1/catalog/tables",
+        json={
+            "database_id": db_id,
+            "name": "t_long_column_text",
+            "columns": [
+                {
+                    "name": "long_col",
+                    "data_type": "varchar(64)",
+                    "description": long_desc,
+                    "remark": long_remark,
+                }
+            ],
+        },
+        headers=ah,
+    )
+    assert created.status_code == 201, created.text
+    col = created.json()["columns"][0]
+    assert col["description"] == long_desc
+    assert col["remark"] == long_remark
+
+    updated_desc = "更新后的长字段说明" * 150
+    updated_remark = "更新后的长字段备注" * 150
+    updated = client.put(
+        f"/api/v1/catalog/columns/{col['id']}",
+        json={"description": updated_desc, "remark": updated_remark},
+        headers=ah,
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["description"] == updated_desc
+    assert updated.json()["remark"] == updated_remark
+
+    detail = client.get(f"/api/v1/catalog/tables/{created.json()['id']}", headers=ah)
+    assert detail.status_code == 200
+    assert detail.json()["columns"][0]["description"] == updated_desc
+    assert detail.json()["columns"][0]["remark"] == updated_remark
+
+    db = SessionLocal()
+    try:
+        persisted = db.get(ColumnMeta, col["id"])
+        assert persisted is not None
+        assert persisted.description == updated_desc
+        assert persisted.remark == updated_remark
+    finally:
+        db.close()

@@ -530,7 +530,7 @@ def list_tables(
     owner: Optional[str] = None,
     classification_id: Optional[int] = None,
     keyword: Optional[str] = None,
-    user_id: Optional[int] = None,
+    client_ip: Optional[str] = None,
 ) -> Tuple[List[TableListItem], int]:
     conditions = [TableMeta.is_deleted.is_(False)]
     if database_id is not None:
@@ -641,11 +641,11 @@ def list_tables(
     tags_by_table = {tid: get_effective_tags_for_table(snap, tid) for tid in page_table_ids}
     terms_map = get_terms_map_for_entities(db, entity_type="table", entity_ids=page_table_ids)
     fav_ids: set = set()
-    if user_id is not None:
+    if client_ip is not None:
         fav_ids = set(
             db.execute(
                 select(FavoriteAsset.entity_id).where(
-                    FavoriteAsset.user_id == user_id,
+                    FavoriteAsset.client_ip == client_ip,
                     FavoriteAsset.entity_type == "table",
                     FavoriteAsset.entity_id.in_(page_table_ids),
                 )
@@ -668,7 +668,7 @@ def list_tables(
     return items, total
 
 
-def get_table_detail(db: Session, table_id: int, *, user_id: Optional[int] = None) -> TableDetailRead:
+def get_table_detail(db: Session, table_id: int, *, client_ip: Optional[str] = None) -> TableDetailRead:
     t = _ensure_table(db, table_id)
     dm = db.get(DatabaseMeta, t.database_id)
     ds = db.get(DataSource, dm.data_source_id) if dm else None
@@ -689,11 +689,11 @@ def get_table_detail(db: Session, table_id: int, *, user_id: Optional[int] = Non
     )
 
     fav = False
-    if user_id is not None:
+    if client_ip is not None:
         fav = (
             db.execute(
                 select(FavoriteAsset.id).where(
-                    FavoriteAsset.user_id == user_id,
+                    FavoriteAsset.client_ip == client_ip,
                     FavoriteAsset.entity_type == "table",
                     FavoriteAsset.entity_id == table_id,
                 )

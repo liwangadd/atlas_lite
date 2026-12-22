@@ -6,31 +6,26 @@ from typing import Optional
 
 from sqlalchemy import select
 
-from app.core.security import hash_password
 from app.db.session import SessionLocal
+from app.models.access import IpRoleBinding
 from app.models.audit import AuditLog
 from app.models.classification import BlockedPropagation, Classification, EntityClassification
 from app.models.datasource import DatabaseMeta, DataSource
 from app.models.glossary import EntityTermLink, GlossaryCategory, GlossaryTerm
 from app.models.lineage import LineageEdge, LineageProcess
 from app.models.table_meta import ColumnMeta, TableMeta
-from app.models.user import User
 from app.models.user_pref import FavoriteAsset, SavedSearch
 
 
-def _get_or_create_user(db, username: str, display_name: str, password: str, role: str) -> User:
-    u = db.execute(select(User).where(User.username == username)).scalar_one_or_none()
-    if u is None:
-        u = User(
-            username=username,
-            display_name=display_name,
-            password_hash=hash_password(password),
-            role=role,
-            is_active=True,
-        )
-        db.add(u)
+def _get_or_create_binding(db, ip_address: str, role: str, remark: str) -> IpRoleBinding:
+    row = db.execute(
+        select(IpRoleBinding).where(IpRoleBinding.ip_address == ip_address)
+    ).scalar_one_or_none()
+    if row is None:
+        row = IpRoleBinding(ip_address=ip_address, role=role, remark=remark)
+        db.add(row)
         db.flush()
-    return u
+    return row
 
 
 def _get_or_create_ds(db, name: str, source_type: str, **kwargs) -> DataSource:
@@ -104,6 +99,7 @@ def _ensure_block(
     src_type: str,
     src_id: int,
     reason: str,
+    created_by: str = "127.0.0.1",
 ) -> None:
     ex = db.execute(
         select(BlockedPropagation).where(
@@ -123,7 +119,7 @@ def _ensure_block(
                 source_entity_type=src_type,
                 source_entity_id=src_id,
                 reason=reason,
-                created_by="steward",
+                created_by=created_by,
             )
         )
 
@@ -167,7 +163,13 @@ def _get_or_create_term(db, category_id: int, name: str, **kwargs) -> GlossaryTe
     return t
 
 
-def _ensure_term_link(db, term_id: int, entity_type: str, entity_id: int) -> None:
+def _ensure_term_link(
+    db,
+    term_id: int,
+    entity_type: str,
+    entity_id: int,
+    created_by: str = "127.0.0.1",
+) -> None:
     ex = db.execute(
         select(EntityTermLink).where(
             EntityTermLink.term_id == term_id,
@@ -181,7 +183,7 @@ def _ensure_term_link(db, term_id: int, entity_type: str, entity_id: int) -> Non
                 term_id=term_id,
                 entity_type=entity_type,
                 entity_id=entity_id,
-                created_by="steward",
+                created_by=created_by,
             )
         )
 
@@ -214,10 +216,10 @@ def _ensure_column_details(
         col.remark = remark
 
 
-def _ensure_favorite(db, user_id: int, entity_type: str, entity_id: int, note: str) -> None:
+def _ensure_favorite(db, client_ip: str, entity_type: str, entity_id: int, note: str) -> None:
     ex = db.execute(
         select(FavoriteAsset).where(
-            FavoriteAsset.user_id == user_id,
+            FavoriteAsset.client_ip == client_ip,
             FavoriteAsset.entity_type == entity_type,
             FavoriteAsset.entity_id == entity_id,
         )
@@ -225,7 +227,7 @@ def _ensure_favorite(db, user_id: int, entity_type: str, entity_id: int, note: s
     if ex is None:
         db.add(
             FavoriteAsset(
-                user_id=user_id,
+                client_ip=client_ip,
                 entity_type=entity_type,
                 entity_id=entity_id,
                 note=note,
@@ -234,15 +236,15 @@ def _ensure_favorite(db, user_id: int, entity_type: str, entity_id: int, note: s
 
 
 def _ensure_saved_search(
-    db, user_id: int, name: str, keyword: str, filters_json: dict
+    db, client_ip: str, name: str, keyword: str, filters_json: dict
 ) -> None:
     ex = db.execute(
-        select(SavedSearch).where(SavedSearch.user_id == user_id, SavedSearch.name == name)
+        select(SavedSearch).where(SavedSearch.client_ip == client_ip, SavedSearch.name == name)
     ).scalar_one_or_none()
     if ex is None:
         db.add(
             SavedSearch(
-                user_id=user_id,
+                client_ip=client_ip,
                 name=name,
                 keyword=keyword,
                 filters_json=filters_json,
@@ -287,7 +289,9 @@ def _ensure_audit(
         )
 
 
-def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> None:
+def _seed_review_dataset(
+    db, *, admin: IpRoleBinding, steward: IpRoleBinding, viewer: IpRoleBinding
+) -> None:
     """补充跨数据源审阅数据集：CRM / 实时数仓 / 财务，覆盖目录、搜索、血缘、标签、术语、审计与工作区。"""
     c_sec = _get_or_create_cls(db, "安全分级")
     c_pii = _get_or_create_cls(db, "PII敏感")
@@ -885,32 +889,32 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_term_link(db, term_debt.id, "table", t_gl_balance.id)
 
     # 9) 收藏与保存搜索：覆盖多种实体与筛选组合
-    _ensure_favorite(db, admin.id, "table", t_customer.id, "CRM 客户主档，隐私巡检重点")
-    _ensure_favorite(db, admin.id, "table", t_dws_customer.id, "客户价值日汇总核心表")
-    _ensure_favorite(db, admin.id, "database", db_crm.id, "CRM 核心库")
-    _ensure_favorite(db, admin.id, "classification", c_pii.id, "合规重点标签")
-    _ensure_favorite(db, admin.id, "glossary_term", term_clv.id, "客户价值核心口径")
-    _ensure_favorite(db, admin.id, "process", proc_ads_member.id, "会员增长看板同步任务")
-    _ensure_favorite(db, steward.id, "table", t_dwd_customer.id, "客户明细宽表巡检")
-    _ensure_favorite(db, viewer.id, "table", t_ads_member.id, "会员增长看板")
+    _ensure_favorite(db, admin.ip_address, "table", t_customer.id, "CRM 客户主档，隐私巡检重点")
+    _ensure_favorite(db, admin.ip_address, "table", t_dws_customer.id, "客户价值日汇总核心表")
+    _ensure_favorite(db, admin.ip_address, "database", db_crm.id, "CRM 核心库")
+    _ensure_favorite(db, admin.ip_address, "classification", c_pii.id, "合规重点标签")
+    _ensure_favorite(db, admin.ip_address, "glossary_term", term_clv.id, "客户价值核心口径")
+    _ensure_favorite(db, admin.ip_address, "process", proc_ads_member.id, "会员增长看板同步任务")
+    _ensure_favorite(db, steward.ip_address, "table", t_dwd_customer.id, "客户明细宽表巡检")
+    _ensure_favorite(db, viewer.ip_address, "table", t_ads_member.id, "会员增长看板")
 
     _ensure_saved_search(
-        db, admin.id, "客户域 Hive 资产", "", {"classification_id": str(c_user_dom.id), "source_type": "hive"}
+        db, admin.ip_address, "客户域 Hive 资产", "", {"classification_id": str(c_user_dom.id), "source_type": "hive"}
     )
-    _ensure_saved_search(db, admin.id, "财务敏感资产", "", {"classification_id": str(c_fin.id)})
-    _ensure_saved_search(db, admin.id, "PostgreSQL 客户表", "", {"source_type": "postgresql"})
+    _ensure_saved_search(db, admin.ip_address, "财务敏感资产", "", {"classification_id": str(c_fin.id)})
+    _ensure_saved_search(db, admin.ip_address, "PostgreSQL 客户表", "", {"source_type": "postgresql"})
     _ensure_saved_search(
-        db, admin.id, "订单关键词（交易域）", "order", {"classification_id": str(c_trade.id)}
+        db, admin.ip_address, "订单关键词（交易域）", "order", {"classification_id": str(c_trade.id)}
     )
-    _ensure_saved_search(db, admin.id, "负责人：赵磊", "", {"owner": "赵磊"})
-    _ensure_saved_search(db, steward.id, "SLA 一级资产", "", {"classification_id": str(c_sla1.id)})
-    _ensure_saved_search(db, viewer.id, "ClickHouse 表", "", {"source_type": "clickhouse"})
+    _ensure_saved_search(db, admin.ip_address, "负责人：赵磊", "", {"owner": "赵磊"})
+    _ensure_saved_search(db, steward.ip_address, "SLA 一级资产", "", {"classification_id": str(c_sla1.id)})
+    _ensure_saved_search(db, viewer.ip_address, "ClickHouse 表", "", {"source_type": "clickhouse"})
 
     # 10) 示例审计日志（含字段级前后快照 diff）
     _ensure_audit(
         db,
         actor_id=admin.id,
-        actor_name="admin",
+        actor_name=admin.ip_address,
         action="create",
         entity_type="data_source",
         entity_id=ds_crm.id,
@@ -921,7 +925,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=admin.id,
-        actor_name="admin",
+        actor_name=admin.ip_address,
         action="create",
         entity_type="database",
         entity_id=db_crm.id,
@@ -932,7 +936,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=admin.id,
-        actor_name="admin",
+        actor_name=admin.ip_address,
         action="import_batch",
         entity_type="database",
         entity_id=db_crm.id,
@@ -951,7 +955,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=admin.id,
-        actor_name="admin",
+        actor_name=admin.ip_address,
         action="import_ddl",
         entity_type="table",
         entity_id=t_customer.id,
@@ -963,7 +967,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=steward.id,
-        actor_name="steward",
+        actor_name=steward.ip_address,
         action="update",
         entity_type="table",
         entity_id=t_customer.id,
@@ -988,7 +992,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=steward.id,
-        actor_name="steward",
+        actor_name=steward.ip_address,
         action="attach_tag",
         entity_type="table",
         entity_id=t_customer.id,
@@ -999,7 +1003,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=steward.id,
-        actor_name="steward",
+        actor_name=steward.ip_address,
         action="update",
         entity_type="table",
         entity_id=t_customer.id,
@@ -1019,7 +1023,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=steward.id,
-        actor_name="steward",
+        actor_name=steward.ip_address,
         action="block_propagation",
         entity_type="table",
         entity_id=t_dws_customer.id,
@@ -1030,7 +1034,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=steward.id,
-        actor_name="steward",
+        actor_name=steward.ip_address,
         action="link_term",
         entity_type="table",
         entity_id=t_dws_customer.id,
@@ -1041,7 +1045,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=steward.id,
-        actor_name="steward",
+        actor_name=steward.ip_address,
         action="update",
         entity_type="glossary_term",
         entity_id=term_clv.id,
@@ -1060,7 +1064,7 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
     _ensure_audit(
         db,
         actor_id=admin.id,
-        actor_name="admin",
+        actor_name=admin.ip_address,
         action="import_ddl",
         entity_type="table",
         entity_id=t_gl_balance.id,
@@ -1074,9 +1078,9 @@ def _seed_review_dataset(db, *, admin: User, steward: User, viewer: User) -> Non
 def run_seed() -> None:
     db = SessionLocal()
     try:
-        admin = _get_or_create_user(db, "admin", "系统管理员", "admin123", "admin")
-        steward = _get_or_create_user(db, "steward", "林数据（管家）", "steward123", "steward")
-        viewer = _get_or_create_user(db, "viewer", "陈分析（访客）", "viewer123", "viewer")
+        admin = _get_or_create_binding(db, "127.0.0.1", "admin", "本机管理员")
+        steward = _get_or_create_binding(db, "10.10.0.2", "meta_mgr", "元数据管理员示例")
+        viewer = _get_or_create_binding(db, "10.10.0.3", "meta_reader", "元数据只读示例")
 
         # 1. 数据源与数据库
         ds_mysql = _get_or_create_ds(
@@ -1364,19 +1368,19 @@ def run_seed() -> None:
         _ensure_term_link(db, term_ret.id, "table", t_ads_user_profile.id)
 
         # 7. 默认收藏与保存搜索（绑定 admin）
-        if not db.execute(select(FavoriteAsset).where(FavoriteAsset.user_id == admin.id)).first():
-            db.add(FavoriteAsset(user_id=admin.id, entity_type="table", entity_id=t_dwd_order.id, note="每日巡检重点明细表"))
-            db.add(FavoriteAsset(user_id=admin.id, entity_type="table", entity_id=t_ads_exec.id, note="高管看板数据源"))
-        if not db.execute(select(SavedSearch).where(SavedSearch.user_id == admin.id)).first():
-            db.add(SavedSearch(user_id=admin.id, name="所有 PII 敏感资产", keyword="", filters_json={"classification_id": str(c_pii.id)}))
-            db.add(SavedSearch(user_id=admin.id, name="ClickHouse 经营分析表", keyword="", filters_json={"source_type": "clickhouse"}))
+        if not db.execute(select(FavoriteAsset).where(FavoriteAsset.client_ip == admin.ip_address)).first():
+            db.add(FavoriteAsset(client_ip=admin.ip_address, entity_type="table", entity_id=t_dwd_order.id, note="每日巡检重点明细表"))
+            db.add(FavoriteAsset(client_ip=admin.ip_address, entity_type="table", entity_id=t_ads_exec.id, note="高管看板数据源"))
+        if not db.execute(select(SavedSearch).where(SavedSearch.client_ip == admin.ip_address)).first():
+            db.add(SavedSearch(client_ip=admin.ip_address, name="所有 PII 敏感资产", keyword="", filters_json={"classification_id": str(c_pii.id)}))
+            db.add(SavedSearch(client_ip=admin.ip_address, name="ClickHouse 经营分析表", keyword="", filters_json={"source_type": "clickhouse"}))
 
         # 8. 示例审计日志
         if not db.execute(select(AuditLog)).first():
-            db.add(AuditLog(actor_id=admin.id, actor_name="admin", action="create", entity_type="table", entity_id=t_dwd_order.id, entity_label="dwd.dwd_trade_order_detail_di", summary="初始化创建表「dwd.dwd_trade_order_detail_di」（含 6 个字段）"))
-            db.add(AuditLog(actor_id=admin.id, actor_name="steward", action="attach_tag", entity_type="table", entity_id=t_users.id, entity_label="t_user", summary="挂载标签「PII敏感」（血缘传播=开，字段传播=开）"))
-            db.add(AuditLog(actor_id=admin.id, actor_name="steward", action="block_propagation", entity_type="table", entity_id=t_dws_daily.id, entity_label="dws_trade_gmv_daily", summary="屏蔽传播标签「PII敏感」（原因：已按渠道和日期做去标识化聚合）"))
-            db.add(AuditLog(actor_id=admin.id, actor_name="steward", action="link_term", entity_type="table", entity_id=t_dws_daily.id, entity_label="dws_trade_gmv_daily", summary="关联业务术语「成交总额（GMV）」"))
+            db.add(AuditLog(actor_id=admin.id, actor_name=admin.ip_address, action="create", entity_type="table", entity_id=t_dwd_order.id, entity_label="dwd.dwd_trade_order_detail_di", summary="初始化创建表「dwd.dwd_trade_order_detail_di」（含 6 个字段）"))
+            db.add(AuditLog(actor_id=admin.id, actor_name=steward.ip_address, action="attach_tag", entity_type="table", entity_id=t_users.id, entity_label="t_user", summary="挂载标签「PII敏感」（血缘传播=开，字段传播=开）"))
+            db.add(AuditLog(actor_id=admin.id, actor_name=steward.ip_address, action="block_propagation", entity_type="table", entity_id=t_dws_daily.id, entity_label="dws_trade_gmv_daily", summary="屏蔽传播标签「PII敏感」（原因：已按渠道和日期做去标识化聚合）"))
+            db.add(AuditLog(actor_id=admin.id, actor_name=steward.ip_address, action="link_term", entity_type="table", entity_id=t_dws_daily.id, entity_label="dws_trade_gmv_daily", summary="关联业务术语「成交总额（GMV）」"))
 
         # 9. 审阅数据集（CRM / 实时数仓 / 财务）
         _seed_review_dataset(db, admin=admin, steward=steward, viewer=viewer)

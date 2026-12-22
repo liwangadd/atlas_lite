@@ -1,5 +1,10 @@
+from app.schemas.access import (
+    AccessMeRead,
+    IpBindingCreate,
+    IpBindingRead,
+    IpBindingUpdate,
+)
 from app.schemas.audit import AuditLogRead
-from app.schemas.auth import LoginRequest, TokenResponse, UserCreate, UserRead
 from app.schemas.classification import (
     AttachTagPayload,
     BlockPropagationPayload,
@@ -67,6 +72,7 @@ from app.schemas.user_pref import (
 )
 
 __all__ = [
+    "AccessMeRead",
     "AttachTagPayload",
     "AuditLogRead",
     "BatchImportSummary",
@@ -109,8 +115,10 @@ __all__ = [
     "LineageProcessCreate",
     "LineageProcessRead",
     "LineageProcessUpdate",
+    "IpBindingCreate",
+    "IpBindingRead",
+    "IpBindingUpdate",
     "LinkedAssetRead",
-    "LoginRequest",
     "QuickSearchItem",
     "SavedSearchCreate",
     "SavedSearchRead",
@@ -122,8 +130,5 @@ __all__ = [
     "TableUpdate",
     "TaggedAssetItem",
     "TermLinkPayload",
-    "TokenResponse",
     "UpdateTagAttachmentPayload",
-    "UserCreate",
-    "UserRead",
 ]

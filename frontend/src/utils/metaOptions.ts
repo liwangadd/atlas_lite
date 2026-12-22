@@ -1,6 +1,6 @@
 /* 跨端同步枚举与中文标签（与 backend/app/core/constants.py、docs/llm/contracts.md 同步） */
 
-export const USER_ROLES = ["admin", "steward", "viewer"] as const;
+export const USER_ROLES = ["admin", "meta_mgr", "meta_reader"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const DATA_SOURCE_TYPES = [
@@ -46,8 +46,8 @@ export const AUDIT_ACTIONS = [
 
 export const ROLE_LABELS: Record<string, string> = {
   admin: "管理员",
-  steward: "数据管家",
-  viewer: "只读访客",
+  meta_mgr: "元数据管理员",
+  meta_reader: "元数据只读",
 };
 
 export const DATA_SOURCE_LABELS: Record<string, string> = {

@@ -5,10 +5,9 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.deps import ClientAccess, get_current_access
 from app.core.pagination import PaginationParams
 from app.db.session import get_db
-from app.models.user import User
 from app.schemas.search import QuickSearchItem, SearchResponse
 from app.services.search import quick_search, search_assets
 
@@ -26,7 +25,7 @@ def search_assets_endpoint(
     owner: Optional[str] = None,
     pagination: PaginationParams = Depends(),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return search_assets(
         db,
@@ -48,6 +47,6 @@ def quick_search_endpoint(
     entity_type: Optional[str] = None,
     limit: int = Query(12, ge=1, le=30),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return quick_search(db, keyword=keyword, entity_type=entity_type, limit=limit)

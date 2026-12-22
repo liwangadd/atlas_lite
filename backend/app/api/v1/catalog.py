@@ -5,10 +5,9 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, require_admin, require_editor
+from app.core.deps import ClientAccess, get_current_access, require_editor
 from app.core.pagination import PaginationPage, PaginationParams
 from app.db.session import get_db
-from app.models.user import User
 from app.schemas.datasource import (
     CatalogOverviewRead,
     CatalogTreeNode,
@@ -55,7 +54,7 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 @router.get("/overview", response_model=CatalogOverviewRead)
 def get_catalog_overview_endpoint(
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return get_catalog_overview(db)
 
@@ -64,7 +63,7 @@ def get_catalog_overview_endpoint(
 def get_catalog_tree_endpoint(
     parent_key: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return get_catalog_tree(db, parent_key=parent_key)
 
@@ -72,7 +71,7 @@ def get_catalog_tree_endpoint(
 @router.get("/data-sources", response_model=List[DataSourceRead])
 def list_data_sources_endpoint(
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return list_data_sources(db)
 
@@ -81,7 +80,7 @@ def list_data_sources_endpoint(
 def create_data_source_endpoint(
     payload: DataSourceCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return create_data_source(db, payload)
 
@@ -91,7 +90,7 @@ def update_data_source_endpoint(
     ds_id: int,
     payload: DataSourceUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return update_data_source(db, ds_id, payload)
 
@@ -100,7 +99,7 @@ def update_data_source_endpoint(
 def delete_data_source_endpoint(
     ds_id: int,
     db: Session = Depends(get_db),
-    _admin: User = Depends(require_admin),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_data_source(db, ds_id)
     return Response(status_code=204)
@@ -110,7 +109,7 @@ def delete_data_source_endpoint(
 def list_databases_endpoint(
     data_source_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return list_databases(db, data_source_id=data_source_id)
 
@@ -119,7 +118,7 @@ def list_databases_endpoint(
 def create_database_endpoint(
     payload: DatabaseCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return create_database(db, payload)
 
@@ -129,7 +128,7 @@ def update_database_endpoint(
     db_id: int,
     payload: DatabaseUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return update_database(db, db_id, payload)
 
@@ -138,7 +137,7 @@ def update_database_endpoint(
 def delete_database_endpoint(
     db_id: int,
     db: Session = Depends(get_db),
-    _admin: User = Depends(require_admin),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_database(db, db_id)
     return Response(status_code=204)
@@ -154,7 +153,7 @@ def list_tables_endpoint(
     keyword: Optional[str] = None,
     pagination: PaginationParams = Depends(),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
     items, total = list_tables(
         db,
@@ -166,7 +165,7 @@ def list_tables_endpoint(
         owner=owner,
         classification_id=classification_id,
         keyword=keyword,
-        user_id=current_user.id,
+        client_ip=access.ip,
     )
     return PaginationPage(
         items=items,
@@ -180,7 +179,7 @@ def list_tables_endpoint(
 def create_table_endpoint(
     payload: TableCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return create_table(db, payload)
 
@@ -189,9 +188,9 @@ def create_table_endpoint(
 def get_table_detail_endpoint(
     table_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
-    return get_table_detail(db, table_id, user_id=current_user.id)
+    return get_table_detail(db, table_id, client_ip=access.ip)
 
 
 @router.put("/tables/{table_id}", response_model=TableDetailRead)
@@ -199,7 +198,7 @@ def update_table_endpoint(
     table_id: int,
     payload: TableUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return update_table(db, table_id, payload)
 
@@ -208,7 +207,7 @@ def update_table_endpoint(
 def delete_table_endpoint(
     table_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_table(db, table_id)
     return Response(status_code=204)
@@ -219,7 +218,7 @@ def create_column_endpoint(
     table_id: int,
     payload: ColumnCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return create_column(db, table_id, payload)
 
@@ -229,7 +228,7 @@ def update_column_endpoint(
     col_id: int,
     payload: ColumnUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return update_column(db, col_id, payload)
 
@@ -238,7 +237,7 @@ def update_column_endpoint(
 def delete_column_endpoint(
     col_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_column(db, col_id)
     return Response(status_code=204)

@@ -15,7 +15,6 @@ import "./styles/layout.css";
 import "./styles/ui-kit.css";
 import "./styles/components/entity-modal.css";
 import "./styles/pages/catalog.css";
-import "./styles/pages/login.css";
 import "./styles/pages/modules.css";
 import "./styles/pages/search.css";
 import "./styles/pages/favorites.css";
@@ -23,18 +22,18 @@ import "./styles/pages/table-detail.css";
 import "./styles/antd-v4-overrides.css";
 
 import { App } from "./App";
-import { AuthProvider } from "./app/AuthContext";
+import { AccessProvider } from "./app/AccessContext";
 
 moment.locale("zh-cn");
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ConfigProvider locale={zhCN}>
-      <AuthProvider>
+      <AccessProvider>
         <BrowserRouter>
           <App />
         </BrowserRouter>
-      </AuthProvider>
+      </AccessProvider>
     </ConfigProvider>
   </React.StrictMode>,
 );

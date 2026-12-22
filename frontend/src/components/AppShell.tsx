@@ -1,19 +1,20 @@
 import { ReactNode, useState } from "react";
-import { Avatar, Button, Drawer, Dropdown, Menu, Tag } from "antd";
+import { Avatar, Button, Drawer, Tag } from "antd";
 import {
   AuditOutlined,
   BookOutlined,
   CloudUploadOutlined,
   DatabaseOutlined,
-  LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  SafetyCertificateOutlined,
   SearchOutlined,
   StarOutlined,
   TagsOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../app/authContextValue";
+import { useAccess } from "../app/accessContextValue";
 import { useCommandPalette } from "../app/commandPaletteValue";
 import { ROLE_LABELS } from "../utils/metaOptions";
 import { CommandPalette } from "./CommandPalette";
@@ -47,12 +48,17 @@ const NAV_GROUPS = [
   },
 ];
 
+const ADMIN_NAV_GROUP = {
+  label: "系统管理",
+  items: [{ path: "/access", label: "IP 访问控制", icon: <SafetyCertificateOutlined /> }],
+};
+
 export function AppShell({ children }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { access, isAdmin } = useAccess();
   const { setOpen } = useCommandPalette();
 
   const isActive = (path: string) => {
@@ -60,17 +66,8 @@ export function AppShell({ children }: AppShellProps) {
     return location.pathname.startsWith(path);
   };
 
-  const userMenu = (
-    <Menu>
-      <Menu.Item key="role" disabled>
-        角色：{ROLE_LABELS[user?.role || "viewer"] || user?.role}
-      </Menu.Item>
-      <Menu.Divider />
-      <Menu.Item key="logout" icon={<LogoutOutlined />} onClick={logout}>
-        退出登录
-      </Menu.Item>
-    </Menu>
-  );
+  const navGroups = isAdmin ? [...NAV_GROUPS, ADMIN_NAV_GROUP] : NAV_GROUPS;
+  const roleLabel = ROLE_LABELS[access?.role || ""] || access?.role || "";
 
   const go = (path: string) => {
     navigate(path);
@@ -79,7 +76,7 @@ export function AppShell({ children }: AppShellProps) {
 
   // 桌面侧栏与移动端抽屉共用导航渲染：桌面折叠时隐藏分组标题与文字，抽屉内始终显示完整文字
   const renderNavGroups = (options: { collapsed?: boolean; onNavigate: (path: string) => void }) =>
-    NAV_GROUPS.map((group) => (
+    navGroups.map((group) => (
       <div key={group.label} style={{ marginBottom: 12 }}>
         {options.collapsed ? null : <div className="app-nav-group-label">{group.label}</div>}
         {group.items.map((item) => (
@@ -148,18 +145,14 @@ export function AppShell({ children }: AppShellProps) {
           </div>
 
           <div className="app-topbar-right">
-            <Tag color="blue">{ROLE_LABELS[user?.role || "viewer"] || user?.role}</Tag>
-            <Dropdown overlay={userMenu} trigger={["click"]}>
-              <div className="app-user-chip">
-                <Avatar size={30} className="app-user-avatar">
-                  {(user?.display_name || user?.username || "U").slice(0, 1)}
-                </Avatar>
-                <div className="app-user-meta">
-                  <span className="app-user-name">{user?.display_name || user?.username}</span>
-                  <span className="app-user-role">@{user?.username}</span>
-                </div>
+            <Tag color="blue">{roleLabel}</Tag>
+            <div className="app-user-chip">
+              <Avatar size={30} className="app-user-avatar" icon={<UserOutlined />} />
+              <div className="app-user-meta">
+                <span className="app-user-name">{access?.ip || "未绑定 IP"}</span>
+                <span className="app-user-role">请求来源 IP</span>
               </div>
-            </Dropdown>
+            </div>
           </div>
         </header>
 
@@ -179,12 +172,8 @@ export function AppShell({ children }: AppShellProps) {
         </nav>
         <div className="app-mobile-nav-footer">
           <span className="ui-muted" style={{ fontSize: 12 }}>
-            {user?.display_name || user?.username} ·{" "}
-            {ROLE_LABELS[user?.role || "viewer"] || user?.role}
+            {access?.ip} · {roleLabel}
           </span>
-          <Button size="small" icon={<LogoutOutlined />} onClick={logout}>
-            退出登录
-          </Button>
         </div>
       </Drawer>
 

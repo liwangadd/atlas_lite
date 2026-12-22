@@ -55,7 +55,7 @@ import {
   TableDetailRead,
 } from "../api/types";
 import { toggleFavorite } from "../api/workspace";
-import { useAuth } from "../app/authContextValue";
+import { useAccess } from "../app/accessContextValue";
 import { AuditChangeList } from "../components/AuditChangeList";
 import { EntityModal } from "../components/EntityModal";
 import { ExpandableText } from "../components/ExpandableText";
@@ -195,7 +195,7 @@ export function TableDetailPage() {
   const { id } = useParams<{ id: string }>();
   const tableId = Number(id);
   const navigate = useNavigate();
-  const { canEdit } = useAuth();
+  const { canEdit } = useAccess();
   const msg = useMessageApi();
   const [searchParams, setSearchParams] = useSearchParams();
   const isCompact = useMediaQuery("(max-width: 900px)");

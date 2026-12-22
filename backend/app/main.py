@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
+from app.core.client_ip import normalize_ip
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.logging_setup import setup_logging
@@ -18,7 +19,7 @@ from app.core.request_context import (
     set_request_context,
 )
 from app.db.session import SessionLocal
-from app.services.auth import ensure_initial_admin
+from app.services.access import ensure_bootstrap_admin_ips
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -26,9 +27,9 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_application: FastAPI):
-    """服务启动时确保初始管理员存在，避免全新库无可用账号。"""
+    """服务启动时确保配置的引导管理员 IP 已绑定，避免全新库无可用管理入口。"""
     with SessionLocal() as db:
-        ensure_initial_admin(db)
+        ensure_bootstrap_admin_ips(db)
     yield
 
 
@@ -56,7 +57,7 @@ def create_app() -> FastAPI:
 
     @application.middleware("http")
     async def request_context_middleware(request: Request, call_next):
-        client_ip = request.client.host if request.client else None
+        client_ip = normalize_ip(request.client.host if request.client else None)
         token = set_request_context(
             RequestContext(
                 actor_ip=client_ip,

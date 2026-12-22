@@ -34,7 +34,7 @@ import {
   TableListItem,
 } from "../api/types";
 import { toggleFavorite } from "../api/workspace";
-import { useAuth } from "../app/authContextValue";
+import { useAccess } from "../app/accessContextValue";
 import { EntityModal } from "../components/EntityModal";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
@@ -68,7 +68,7 @@ function attachTreeChildren(
 
 export function CatalogPage() {
   const navigate = useNavigate();
-  const { canEdit } = useAuth();
+  const { canEdit } = useAccess();
   const msg = useMessageApi();
 
   const [treeRaw, setTreeRaw] = useState<CatalogTreeNode[]>([]);

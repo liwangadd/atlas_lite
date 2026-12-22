@@ -36,6 +36,6 @@ summary: FastAPI 与 SQLAlchemy 2.0 的目录边界、四层模板、软删除/�
 
 ## 5. 复用清单
 
-- 基础设施：`core/errors.py`、`core/pagination.py`、`core/query_filters.py`、`core/security.py`、`core/deps.py`、`core/request_context.py`。
+- 基础设施：`core/errors.py`、`core/pagination.py`、`core/query_filters.py`、`core/client_ip.py`、`core/deps.py`、`core/request_context.py`。
 - 业务设施：`services/audit.record_audit()`、`services/audit.compute_diff()`。
 - 数据模板：`models/mixins.py`、`db/session.py` 的 `include_deleted`。

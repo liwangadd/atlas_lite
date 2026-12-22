@@ -173,19 +173,23 @@ GRANT ALL PRIVILEGES ON atlas_meta.* TO 'atlas'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-### 6.2 安全配置
+### 6.2 访问控制配置
 
-上线前务必修改 `security.secret_key` 以及初始管理员密码：
+平台已移除登录，按请求方来源 IP 绑定角色（`admin` / `meta_mgr` / `meta_reader`）。上线前
+在 `config.yaml` 中配置允许的管理员来源 IP：
 
 ```yaml
-security:
-  secret_key: "请替换为随机长字符串"
-  initial_admin_username: "admin"
-  initial_admin_password: "请替换为强密码"
+access:
+  bootstrap_admin_ips:
+    - "127.0.0.1"
+    - "10.0.0.18"
 ```
 
-初始管理员由后端启动时的 `ensure_initial_admin` 自动创建（仅当用户名不存在时），已存在时
-不会覆盖其密码与角色。
+引导管理员 IP 由后端启动时的 `ensure_bootstrap_admin_ips` 自动绑定为 `admin`（仅当该 IP
+尚未绑定时），已存在绑定不会覆盖其角色。其余来源 IP 需由已绑定 `admin` 的来源访问页面
+「IP 访问控制」或调用 `POST /api/v1/access/bindings` 绑定角色；未绑定 IP 的请求返回
+`403 IP_NOT_BOUND`。
+若后端位于反向代理之后，请确保代理/uvicorn 透传真实客户端 IP，否则所有请求都会呈现为代理 IP。
 
 如果希望生产环境关闭 Swagger/ReDoc/OpenAPI 文档，将 `app.docs_enabled` 置为 `false`。
 
@@ -327,8 +331,7 @@ curl -o /dev/null -w "%{http_code}\n" http://<服务器地址>:8000/docs
 curl -o /dev/null -w "%{http_code}\n" http://<服务器地址>:8000/openapi.json
 ```
 
-浏览器访问 `http://<服务器地址>:8000/`，至少验证登录、资产目录、搜索、表详情、标签、血缘与
-导入导出等核心流程。`/health` 只验证后端进程可响应，数据库连通性应通过业务接口与后端日志确认。
+浏览器访问 `http://<服务器地址>:8000/`，至少验证本机来源 IP 已绑定管理员角色、资产目录、搜索、表详情、标签、血缘、导入导出与 IP 访问控制等核心流程。`/health` 只验证后端进程可响应，数据库连通性应通过业务接口与后端日志确认。
 
 ## 11. 升级流程
 

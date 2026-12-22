@@ -1,4 +1,4 @@
-import { getStoredToken, httpClient, post } from "./requestFactory";
+import { httpClient, post } from "./requestFactory";
 import { BatchImportSummary, DdlParseResponse, DdlParsedTable } from "./types";
 
 export function parseDdlSql(sqlText: string): Promise<DdlParseResponse> {
@@ -38,10 +38,7 @@ export async function downloadExportFile(
   const baseUrl = import.meta.env.VITE_API_BASE_URL || "/api/v1";
   const qs = new URLSearchParams({ fmt });
   if (databaseId) qs.set("database_id", String(databaseId));
-  const token = getStoredToken();
-  const resp = await fetch(`${baseUrl}/ingestion/export?${qs.toString()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const resp = await fetch(`${baseUrl}/ingestion/export?${qs.toString()}`);
   if (!resp.ok) throw new Error(`导出失败 (${resp.status})`);
   const blob = await resp.blob();
   const url = URL.createObjectURL(blob);

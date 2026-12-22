@@ -20,7 +20,7 @@
   --ui-brand-7: #4338ca; /* indigo-600 悬停加深 / 文字链接 */
   --ui-brand-8: #3730a3; /* indigo-700 深底 */
   --ui-brand-9: #312e81; /* indigo-800 深底 */
-  --ui-brand-10: #1e1b4b; /* indigo-900 最深（登录渐变） */
+  --ui-brand-10: #1e1b4b; /* indigo-900 最深 */
 
   /* ---- 中性文字色阶（WCAG AA 达标） ---- */
   --ui-text-1: #0b1021;
@@ -117,11 +117,6 @@
   --ui-node-process-accent: #7c3aed;
   --ui-node-center-bg: #eef2ff;
   --ui-node-center-border: #4f46e5;
-
-  /* ---- 登录页品牌渐变（最浅端仍为深靛，白字对比度充足） ---- */
-  --ui-login-gradient: linear-gradient(150deg, #0f1430 0%, #1e1b4b 50%, #3730a3 100%);
-  --ui-login-deco-a: rgba(255, 255, 255, 0.07);
-  --ui-login-deco-b: rgba(147, 197, 253, 0.14);
 
   /* ---- 滚动条 ---- */
   --ui-scrollbar-thumb: #cbd5e1;

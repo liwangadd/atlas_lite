@@ -5,20 +5,29 @@ export interface PaginationPage<T> {
   page_size: number;
 }
 
-export interface UserRead {
-  id: number;
-  username: string;
-  display_name: string;
+export interface AccessMeRead {
+  ip: string;
   role: string;
-  is_active: boolean;
+}
+
+export interface IpBindingRead {
+  id: number;
+  ip_address: string;
+  role: string;
+  remark?: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export interface TokenResponse {
-  access_token: string;
-  token_type: string;
-  user: UserRead;
+export interface IpBindingCreate {
+  ip_address: string;
+  role: string;
+  remark?: string;
+}
+
+export interface IpBindingUpdate {
+  role: string;
+  remark?: string;
 }
 
 export interface DataSourceRead {
@@ -358,7 +367,7 @@ export interface AuditLogRead {
 
 export interface FavoriteRead {
   id: number;
-  user_id: number;
+  client_ip: string;
   entity_type: string;
   entity_id: number;
   entity_name: string;
@@ -374,7 +383,7 @@ export interface FavoriteListResponse extends PaginationPage<FavoriteRead> {
 
 export interface SavedSearchRead {
   id: number;
-  user_id: number;
+  client_ip: string;
   name: string;
   keyword?: string | null;
   filters_json?: Record<string, unknown> | null;

@@ -10,7 +10,7 @@ import {
   updateClassification,
 } from "../api/classification";
 import { ClassificationRead, PaginationPage, TaggedAssetItem } from "../api/types";
-import { useAuth } from "../app/authContextValue";
+import { useAccess } from "../app/accessContextValue";
 import { EntityModal } from "../components/EntityModal";
 import { PageEmpty } from "../components/PageEmpty";
 import { PageHeader } from "../components/PageHeader";
@@ -23,7 +23,7 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from "../utils/pagination";
 export function ClassificationPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { canEdit } = useAuth();
+  const { canEdit } = useAccess();
   const msg = useMessageApi();
 
   const [list, setList] = useState<ClassificationRead[]>([]);

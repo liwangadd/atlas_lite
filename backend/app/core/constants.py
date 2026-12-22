@@ -4,8 +4,8 @@ from __future__ import annotations
 
 USER_ROLES = (
     "admin",
-    "steward",
-    "viewer",
+    "meta_mgr",
+    "meta_reader",
 )
 
 DATA_SOURCE_TYPES = (
@@ -66,6 +66,6 @@ AUDIT_ACTIONS = (
 
 ROLE_LABELS = {
     "admin": "管理员",
-    "steward": "数据管家",
-    "viewer": "只读访客",
+    "meta_mgr": "元数据管理员",
+    "meta_reader": "元数据只读",
 }

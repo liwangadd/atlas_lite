@@ -16,7 +16,7 @@ import {
   uploadImportFile,
 } from "../api/ingestion";
 import { BatchImportSummary, DatabaseRead, DdlParsedTable, DdlParseResponse } from "../api/types";
-import { useAuth } from "../app/authContextValue";
+import { useAccess } from "../app/accessContextValue";
 import { PageHeader } from "../components/PageHeader";
 import { useMessageApi } from "../hooks/useMessageApi";
 import { getErrorMessage } from "../utils/error";
@@ -33,7 +33,7 @@ PARTITIONED BY (dt STRING COMMENT '分区日期')
 STORED AS PARQUET;`;
 
 export function IngestionPage() {
-  const { canEdit } = useAuth();
+  const { canEdit } = useAccess();
   const msg = useMessageApi();
 
   const [databases, setDatabases] = useState<DatabaseRead[]>([]);
@@ -247,7 +247,7 @@ export function IngestionPage() {
       {!canEdit ? (
         <div className="ui-card ui-card-pad">
           <span className="ui-muted">
-            当前角色为只读访客，仅可使用元数据导出功能；导入需管理员或数据管家权限。
+            当前角色为元数据只读（meta_reader），仅可使用元数据导出功能；导入需元数据管理员（meta_mgr）或管理员（admin）权限。
           </span>
         </div>
       ) : null}

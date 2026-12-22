@@ -115,7 +115,7 @@ def _resolve_favorites(db: Session, rows: List[FavoriteAsset]) -> List[FavoriteR
         out.append(
             FavoriteRead(
                 id=r.id,
-                user_id=r.user_id,
+                client_ip=r.client_ip,
                 entity_type=r.entity_type,
                 entity_id=r.entity_id,
                 entity_name=name,
@@ -130,7 +130,7 @@ def _resolve_favorites(db: Session, rows: List[FavoriteAsset]) -> List[FavoriteR
 
 def list_favorites(
     db: Session,
-    user_id: int,
+    client_ip: str,
     *,
     keyword: Optional[str] = None,
     entity_type: Optional[str] = None,
@@ -139,7 +139,7 @@ def list_favorites(
     page: int = 1,
     page_size: int = 20,
 ) -> Tuple[List[FavoriteRead], int, Dict[str, int]]:
-    rows = db.execute(select(FavoriteAsset).where(FavoriteAsset.user_id == user_id)).scalars().all()
+    rows = db.execute(select(FavoriteAsset).where(FavoriteAsset.client_ip == client_ip)).scalars().all()
     # type_counts 统计当前用户全部收藏，不受 keyword / entity_type 过滤与分页影响
     type_counts: Dict[str, int] = {}
     for r in rows:
@@ -171,9 +171,9 @@ def list_favorites(
     return items[offset : offset + page_size], total, type_counts
 
 
-def add_favorite(db: Session, user_id: int, payload: FavoriteCreate) -> FavoriteRead:
+def add_favorite(db: Session, client_ip: str, payload: FavoriteCreate) -> FavoriteRead:
     fav = FavoriteAsset(
-        user_id=user_id,
+        client_ip=client_ip,
         entity_type=payload.entity_type,
         entity_id=payload.entity_id,
         note=payload.note,
@@ -186,18 +186,18 @@ def add_favorite(db: Session, user_id: int, payload: FavoriteCreate) -> Favorite
     return _resolve_favorites(db, [fav])[0]
 
 
-def remove_favorite(db: Session, user_id: int, favorite_id: int) -> None:
+def remove_favorite(db: Session, client_ip: str, favorite_id: int) -> None:
     fav = db.get(FavoriteAsset, favorite_id)
-    if fav is None or fav.user_id != user_id:
+    if fav is None or fav.client_ip != client_ip:
         raise NotFoundError("收藏记录不存在", code="FAVORITE_NOT_FOUND")
     db.delete(fav)
     db.commit()
 
 
-def toggle_favorite(db: Session, user_id: int, payload: FavoriteCreate) -> dict:
+def toggle_favorite(db: Session, client_ip: str, payload: FavoriteCreate) -> dict:
     existing = db.execute(
         select(FavoriteAsset).where(
-            FavoriteAsset.user_id == user_id,
+            FavoriteAsset.client_ip == client_ip,
             FavoriteAsset.entity_type == payload.entity_type,
             FavoriteAsset.entity_id == payload.entity_id,
         )
@@ -207,7 +207,7 @@ def toggle_favorite(db: Session, user_id: int, payload: FavoriteCreate) -> dict:
         db.commit()
         return {"favorited": False}
     fav = FavoriteAsset(
-        user_id=user_id,
+        client_ip=client_ip,
         entity_type=payload.entity_type,
         entity_id=payload.entity_id,
         note=payload.note,
@@ -217,11 +217,11 @@ def toggle_favorite(db: Session, user_id: int, payload: FavoriteCreate) -> dict:
     return {"favorited": True, "id": fav.id}
 
 
-def list_saved_searches(db: Session, user_id: int) -> List[SavedSearchRead]:
+def list_saved_searches(db: Session, client_ip: str) -> List[SavedSearchRead]:
     rows = (
         db.execute(
             select(SavedSearch)
-            .where(SavedSearch.user_id == user_id)
+            .where(SavedSearch.client_ip == client_ip)
             .order_by(SavedSearch.updated_at.desc(), SavedSearch.id.desc())
         )
         .scalars()
@@ -230,9 +230,9 @@ def list_saved_searches(db: Session, user_id: int) -> List[SavedSearchRead]:
     return [SavedSearchRead.model_validate(r) for r in rows]
 
 
-def create_saved_search(db: Session, user_id: int, payload: SavedSearchCreate) -> SavedSearchRead:
+def create_saved_search(db: Session, client_ip: str, payload: SavedSearchCreate) -> SavedSearchRead:
     row = SavedSearch(
-        user_id=user_id,
+        client_ip=client_ip,
         name=payload.name.strip(),
         keyword=payload.keyword,
         filters_json=payload.filters_json,
@@ -243,9 +243,9 @@ def create_saved_search(db: Session, user_id: int, payload: SavedSearchCreate) -
     return SavedSearchRead.model_validate(row)
 
 
-def delete_saved_search(db: Session, user_id: int, search_id: int) -> None:
+def delete_saved_search(db: Session, client_ip: str, search_id: int) -> None:
     row = db.get(SavedSearch, search_id)
-    if row is None or row.user_id != user_id:
+    if row is None or row.client_ip != client_ip:
         raise NotFoundError("保存搜索不存在", code="SAVED_SEARCH_NOT_FOUND")
     db.delete(row)
     db.commit()

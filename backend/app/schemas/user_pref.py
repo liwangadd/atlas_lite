@@ -16,7 +16,7 @@ class FavoriteRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    user_id: int
+    client_ip: str
     entity_type: str
     entity_id: int
     entity_name: str = ""
@@ -44,7 +44,7 @@ class SavedSearchRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    user_id: int
+    client_ip: str
     name: str
     keyword: Optional[str] = None
     filters_json: Optional[Dict[str, Any]] = None

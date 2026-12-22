@@ -52,12 +52,8 @@ class LoggingCfg(BaseModel):
     format: str = "%(asctime)s %(levelname)-5s [%(name)s] %(message)s"
 
 
-class SecurityCfg(BaseModel):
-    secret_key: str = "CHANGE_ME_IN_PRODUCTION_ATLAS_LITE_SECRET"
-    algorithm: str = "HS256"
-    access_token_expire_minutes: int = 120
-    initial_admin_username: str = "admin"
-    initial_admin_password: str = "admin123"
+class AccessCfg(BaseModel):
+    bootstrap_admin_ips: List[str] = Field(default_factory=lambda: ["127.0.0.1", "::1"])
 
 
 def get_project_root() -> Path:
@@ -110,7 +106,7 @@ class Settings(BaseSettings):
     database: DatabaseCfg = DatabaseCfg()
     cors: CorsCfg = CorsCfg()
     logging: LoggingCfg = LoggingCfg()
-    security: SecurityCfg = SecurityCfg()
+    access: AccessCfg = AccessCfg()
 
     @classmethod
     def settings_customise_sources(

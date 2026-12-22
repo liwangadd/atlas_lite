@@ -5,10 +5,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.deps import ClientAccess, get_current_access
 from app.core.pagination import PaginationPage, PaginationParams
 from app.db.session import get_db
-from app.models.user import User
 from app.schemas.audit import AuditLogRead
 from app.services.audit import list_audit_logs
 
@@ -24,7 +23,7 @@ def list_audit_logs_endpoint(
     keyword: Optional[str] = None,
     pagination: PaginationParams = Depends(),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     items, total = list_audit_logs(
         db,

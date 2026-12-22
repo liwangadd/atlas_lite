@@ -6,7 +6,7 @@
 
 | 表名 | 用途 | 软删除 / 乐观锁 | 业务唯一约束 |
 | --- | --- | --- | --- |
-| `users` | 用户账号与角色（`admin`/`steward`/`viewer`） | - | `uq_users_username` |
+| `ip_role_binding` | 来源 IP 与访问角色绑定（`admin`/`meta_mgr`/`meta_reader`） | - | `uq_ip_role_binding_ip (ip_address)` |
 | `data_source` | 数据源/集群实例 | `is_deleted` + `uniq_slot` + `version` | `uq_data_source_name_slot (name, uniq_slot)` |
 | `database_meta` | 数据库 | `is_deleted` + `uniq_slot` + `version` | `uq_database_meta_ds_name_slot (data_source_id, name, uniq_slot)` |
 | `table_meta` | 表 / 视图 / 外部表 / 物化视图 | `is_deleted` + `uniq_slot` + `version` | `uq_table_meta_db_name_slot (database_id, name, uniq_slot)` |
@@ -20,8 +20,8 @@
 | `glossary_term` | 业务术语词条 | `is_deleted` + `uniq_slot` + `version` | `uq_glossary_term_cat_name_slot (category_id, name, uniq_slot)` |
 | `entity_term_link` | 术语与表/列的双向关联 | 物理删除 | `uq_entity_term_link_key (term_id, entity_type, entity_id)` |
 | `audit_log` | 不可变变更审计日志（含字段级 diff） | 只追加 | - |
-| `favorite_asset` | 用户个人资产收藏 | 物理删除 | `uq_favorite_asset_key (user_id, entity_type, entity_id)` |
-| `saved_search` | 用户保存的多维搜索条件 | 物理删除 | `uq_saved_search_user_name (user_id, name)` |
+| `favorite_asset` | 来源 IP 维度的个人资产收藏 | 物理删除 | `uq_favorite_asset_client_ip_key (client_ip, entity_type, entity_id)` |
+| `saved_search` | 来源 IP 维度的保存搜索条件 | 物理删除 | `uq_saved_search_client_ip_name (client_ip, name)` |
 
 ## 设计要点
 

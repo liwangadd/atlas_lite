@@ -20,7 +20,7 @@ import {
   updateGlossaryTerm,
 } from "../api/glossary";
 import { GlossaryCategoryRead, GlossaryTermRead, TableListItem } from "../api/types";
-import { useAuth } from "../app/authContextValue";
+import { useAccess } from "../app/accessContextValue";
 import { EntityModal } from "../components/EntityModal";
 import { PageLoading } from "../components/Loading";
 import { PageEmpty } from "../components/PageEmpty";
@@ -33,7 +33,7 @@ export function GlossaryPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const highlightTermId = params.get("term_id") ? Number(params.get("term_id")) : null;
-  const { canEdit } = useAuth();
+  const { canEdit } = useAccess();
   const msg = useMessageApi();
 
   const [categories, setCategories] = useState<GlossaryCategoryRead[]>([]);

@@ -54,8 +54,8 @@ class ForbiddenError(AppError):
 
 # 唯一约束冲突映射：同时登记 MySQL 约束名和 SQLite 的「表.列」token
 UNIQUE_CONFLICT_MAP: tuple[tuple[str, str, str], ...] = (
-    ("uq_users_username", "用户名已存在", "USERNAME_EXISTS"),
-    ("users.username", "用户名已存在", "USERNAME_EXISTS"),
+    ("uq_ip_role_binding_ip", "该 IP 已绑定访问角色", "IP_BINDING_EXISTS"),
+    ("ip_role_binding.ip_address", "该 IP 已绑定访问角色", "IP_BINDING_EXISTS"),
     ("uq_data_source_name_slot", "数据源名称已存在", "DATA_SOURCE_EXISTS"),
     ("data_source.name", "数据源名称已存在", "DATA_SOURCE_EXISTS"),
     ("uq_database_meta_ds_name_slot", "该数据源下已存在同名数据库", "DATABASE_EXISTS"),
@@ -80,10 +80,10 @@ UNIQUE_CONFLICT_MAP: tuple[tuple[str, str, str], ...] = (
     ("glossary_term.category_id", "该分类下已存在同名术语", "GLOSSARY_TERM_EXISTS"),
     ("uq_entity_term_link_key", "该术语已关联当前资产", "TERM_ALREADY_LINKED"),
     ("entity_term_link.term_id", "该术语已关联当前资产", "TERM_ALREADY_LINKED"),
-    ("uq_favorite_asset_key", "该资产已在收藏夹中", "FAVORITE_ALREADY_EXISTS"),
-    ("favorite_asset.user_id", "该资产已在收藏夹中", "FAVORITE_ALREADY_EXISTS"),
-    ("uq_saved_search_user_name", "已存在同名保存搜索", "SAVED_SEARCH_EXISTS"),
-    ("saved_search.user_id", "已存在同名保存搜索", "SAVED_SEARCH_EXISTS"),
+    ("uq_favorite_asset_client_ip_key", "该资产已在收藏夹中", "FAVORITE_ALREADY_EXISTS"),
+    ("favorite_asset.client_ip", "该资产已在收藏夹中", "FAVORITE_ALREADY_EXISTS"),
+    ("uq_saved_search_client_ip_name", "已存在同名保存搜索", "SAVED_SEARCH_EXISTS"),
+    ("saved_search.client_ip", "已存在同名保存搜索", "SAVED_SEARCH_EXISTS"),
 )
 
 

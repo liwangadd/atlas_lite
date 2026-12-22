@@ -5,9 +5,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, require_editor
+from app.core.deps import ClientAccess, get_current_access, require_editor
 from app.db.session import get_db
-from app.models.user import User
 from app.schemas.glossary import (
     GlossaryCategoryCreate,
     GlossaryCategoryRead,
@@ -37,7 +36,7 @@ router = APIRouter(prefix="/glossary", tags=["glossary"])
 @router.get("/categories", response_model=List[GlossaryCategoryRead])
 def list_categories_endpoint(
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return list_categories(db)
 
@@ -46,7 +45,7 @@ def list_categories_endpoint(
 def create_category_endpoint(
     payload: GlossaryCategoryCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return create_category(db, payload)
 
@@ -56,7 +55,7 @@ def update_category_endpoint(
     cat_id: int,
     payload: GlossaryCategoryUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return update_category(db, cat_id, payload)
 
@@ -65,7 +64,7 @@ def update_category_endpoint(
 def delete_category_endpoint(
     cat_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_category(db, cat_id)
     return Response(status_code=204)
@@ -76,7 +75,7 @@ def list_terms_endpoint(
     category_id: Optional[int] = None,
     keyword: Optional[str] = None,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return list_terms(db, category_id=category_id, keyword=keyword)
 
@@ -85,7 +84,7 @@ def list_terms_endpoint(
 def create_term_endpoint(
     payload: GlossaryTermCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return create_term(db, payload)
 
@@ -94,7 +93,7 @@ def create_term_endpoint(
 def get_term_endpoint(
     term_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return get_term(db, term_id)
 
@@ -104,7 +103,7 @@ def update_term_endpoint(
     term_id: int,
     payload: GlossaryTermUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return update_term(db, term_id, payload)
 
@@ -113,7 +112,7 @@ def update_term_endpoint(
 def delete_term_endpoint(
     term_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_term(db, term_id)
     return Response(status_code=204)
@@ -123,9 +122,9 @@ def delete_term_endpoint(
 def link_term_endpoint(
     payload: TermLinkPayload,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    access: ClientAccess = Depends(require_editor),
 ):
-    lnk = link_term(db, payload, actor_name=current_user.username)
+    lnk = link_term(db, payload, actor_name=access.ip)
     return {"id": lnk.id}
 
 
@@ -133,7 +132,7 @@ def link_term_endpoint(
 def unlink_term_endpoint(
     link_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     unlink_term(db, link_id)
     return Response(status_code=204)

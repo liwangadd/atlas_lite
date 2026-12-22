@@ -5,9 +5,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, require_editor
+from app.core.deps import ClientAccess, get_current_access, require_editor
 from app.db.session import get_db
-from app.models.user import User
 from app.schemas.lineage import (
     LineageEdgeCreate,
     LineageEdgeRead,
@@ -36,7 +35,7 @@ def get_lineage_graph_endpoint(
     direction: str = Query("both", pattern="^(both|upstream|downstream)$"),
     depth: int = Query(3, ge=1, le=5),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return get_lineage_graph(db, table_id=table_id, direction=direction, depth=depth)
 
@@ -45,7 +44,7 @@ def get_lineage_graph_endpoint(
 def list_processes_endpoint(
     keyword: Optional[str] = None,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return list_processes(db, keyword=keyword)
 
@@ -54,7 +53,7 @@ def list_processes_endpoint(
 def create_process_endpoint(
     payload: LineageProcessCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return create_process(db, payload)
 
@@ -63,7 +62,7 @@ def create_process_endpoint(
 def get_process_endpoint(
     process_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return get_process(db, process_id)
 
@@ -73,7 +72,7 @@ def update_process_endpoint(
     process_id: int,
     payload: LineageProcessUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return update_process(db, process_id, payload)
 
@@ -82,7 +81,7 @@ def update_process_endpoint(
 def delete_process_endpoint(
     process_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_process(db, process_id)
     return Response(status_code=204)
@@ -92,7 +91,7 @@ def delete_process_endpoint(
 def create_edge_endpoint(
     payload: LineageEdgeCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return LineageEdgeRead.model_validate(create_edge(db, payload))
 
@@ -101,7 +100,7 @@ def create_edge_endpoint(
 def delete_edge_endpoint(
     edge_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_edge(db, edge_id)
     return Response(status_code=204)

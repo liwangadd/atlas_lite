@@ -3,44 +3,79 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.core.security import verify_password
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.table_meta import ColumnMeta
-from app.models.user import User
-from app.services.auth import ensure_initial_admin
-from tests.conftest import auth_headers
+from app.models.access import IpRoleBinding
+from app.services.access import ensure_bootstrap_admin_ips
+from tests.conftest import ADMIN_IP, MGR_IP, READER_IP, UNBOUND_IP
 
 
-def test_login_and_rbac(client):
-    # 未认证拦截
-    assert client.get("/api/v1/catalog/data-sources").status_code == 401
+def test_ip_access_and_rbac(client):
+    # 未绑定 IP 拒绝访问
+    with TestClient(app, client=(UNBOUND_IP, 50000)) as unbound:
+        denied = unbound.get("/api/v1/catalog/data-sources")
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "IP_NOT_BOUND"
+        assert unbound.get("/api/v1/access/me").status_code == 403
 
-    # 错误密码
-    bad = client.post("/api/v1/auth/login", json={"username": "admin", "password": "wrong"})
-    assert bad.status_code == 401
+    # 旧登录接口已移除
+    assert client.post("/api/v1/auth/login", json={"username": "admin", "password": "x"}).status_code == 404
+    me = client.get("/api/v1/access/me")
+    assert me.status_code == 200
+    assert me.json() == {"ip": ADMIN_IP, "role": "admin"}
 
-    # viewer 可读但不可写
-    vh = auth_headers(client, "viewer", "viewer123")
-    assert client.get("/api/v1/catalog/data-sources", headers=vh).status_code == 200
-    assert (
-        client.post(
+    # meta_reader 只可读元数据，且不可管理 IP 绑定
+    with TestClient(app, client=(READER_IP, 50000)) as reader:
+        assert reader.get("/api/v1/catalog/data-sources").status_code == 200
+        assert (
+            reader.post(
+                "/api/v1/catalog/data-sources",
+                json={"name": "denied_ds", "source_type": "mysql"},
+            ).status_code
+            == 403
+        )
+        assert reader.get("/api/v1/access/bindings").status_code == 403
+
+    # meta_mgr 可读写元数据，但不可绑定 IP
+    with TestClient(app, client=(MGR_IP, 50000)) as mgr:
+        created = mgr.post(
             "/api/v1/catalog/data-sources",
-            json={"name": "denied_ds", "source_type": "mysql"},
-            headers=vh,
-        ).status_code
-        == 403
-    )
+            json={"name": "mgr_ds", "source_type": "mysql"},
+        )
+        assert created.status_code == 201
+        assert mgr.get("/api/v1/access/bindings").status_code == 403
+        deleted = mgr.delete(f"/api/v1/catalog/data-sources/{created.json()['id']}")
+        assert deleted.status_code == 204
 
-    # steward 可写元数据
-    sh = auth_headers(client, "steward", "steward123")
-    r = client.get("/api/v1/auth/me", headers=sh)
-    assert r.status_code == 200
-    assert r.json()["role"] == "steward"
+    # admin 可管理 IP 绑定
+    invalid = client.post(
+        "/api/v1/access/bindings",
+        json={"ip_address": "not-an-ip", "role": "meta_reader"},
+    )
+    assert invalid.status_code == 422
+    binding = client.post(
+        "/api/v1/access/bindings",
+        json={"ip_address": "10.20.30.9", "role": "meta_reader", "remark": "probe"},
+    )
+    assert binding.status_code == 201, binding.text
+    binding_id = binding.json()["id"]
+    dup = client.post(
+        "/api/v1/access/bindings",
+        json={"ip_address": "10.20.30.9", "role": "meta_mgr"},
+    )
+    assert dup.status_code == 409
+    updated = client.put(
+        f"/api/v1/access/bindings/{binding_id}",
+        json={"role": "meta_mgr", "remark": "updated"},
+    )
+    assert updated.status_code == 200 and updated.json()["role"] == "meta_mgr"
+    assert client.delete(f"/api/v1/access/bindings/{binding_id}").status_code == 204
+    assert client.delete(f"/api/v1/access/bindings/{binding_id}").status_code == 404
 
 
 def test_full_catalog_lineage_propagation_glossary_audit_flow(client):
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
 
     # 1. 创建数据源 / 数据库 / 两张表（上下游）
     ds_r = client.post(
@@ -250,7 +285,7 @@ def test_full_catalog_lineage_propagation_glossary_audit_flow(client):
 
 
 def test_ddl_parse_import_and_export(client):
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
     ds_r = client.post("/api/v1/catalog/data-sources", json={"name": "ds_ddl", "source_type": "hive"}, headers=ah)
     db_r = client.post("/api/v1/catalog/databases", json={"data_source_id": ds_r.json()["id"], "name": "db_ddl"}, headers=ah)
     db_id = db_r.json()["id"]
@@ -290,7 +325,7 @@ def test_ddl_parse_import_and_export(client):
 
 
 def test_table_display_name_and_column_detail_fields(client):
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
     ds_r = client.post(
         "/api/v1/catalog/data-sources",
         json={"name": "ds_cn_meta", "source_type": "mysql"},
@@ -361,7 +396,7 @@ def test_table_display_name_and_column_detail_fields(client):
 
 
 def test_catalog_tree_lazy_loading(client):
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
 
     ds_r = client.post(
         "/api/v1/catalog/data-sources",
@@ -439,7 +474,7 @@ def test_catalog_tree_lazy_loading(client):
 
 
 def test_catalog_overview_and_table_list_optimization(client):
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
 
     ds_r = client.post(
         "/api/v1/catalog/data-sources",
@@ -606,7 +641,7 @@ def test_catalog_overview_and_table_list_optimization(client):
 
 def test_search_type_scope(client):
     """全局搜索与快捷键搜索支持按实体类型限定（对应前端 Alfred 风格类型前缀）。"""
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
 
     ds_r = client.post(
         "/api/v1/catalog/data-sources",
@@ -739,7 +774,7 @@ def test_search_type_scope(client):
 
 def test_search_sql_pushdown_filters_facets_and_pagination(client):
     """搜索过滤/分页/分面下推到 SQL 后的语义回归（含跨类型分页与分面忽略筛选）。"""
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
 
     ds_r = client.post(
         "/api/v1/catalog/data-sources",
@@ -840,7 +875,7 @@ def test_search_sql_pushdown_filters_facets_and_pagination(client):
 
 
 def test_favorites_search_sort_pagination(client):
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
 
     # 清空既有收藏，隔离用例数据
     existing = client.get("/api/v1/workspace/favorites", params={"page_size": 200}, headers=ah)
@@ -995,7 +1030,7 @@ def test_favorites_list_does_not_scan_full_entity_tables(client):
 
     from app.db.session import engine
 
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
 
     # 隔离用例：清空既有收藏
     existing = client.get("/api/v1/workspace/favorites", params={"page_size": 200}, headers=ah)
@@ -1114,49 +1149,50 @@ def test_favorites_list_does_not_scan_full_entity_tables(client):
             )
 
 
-def test_startup_creates_missing_admin(monkeypatch):
-    username = "bootstrap_probe"
-    monkeypatch.setattr(settings.security, "initial_admin_username", username)
-    monkeypatch.setattr(settings.security, "initial_admin_password", "probe123")
+def test_startup_binds_missing_admin_ip(monkeypatch):
+    ip = "203.0.113.77"
+    monkeypatch.setattr(settings.access, "bootstrap_admin_ips", [ip])
 
     try:
-        with TestClient(app) as c:
-            resp = c.post(
-                "/api/v1/auth/login",
-                json={"username": username, "password": "probe123"},
-            )
+        with TestClient(app, client=(ip, 50000)) as c:
+            resp = c.get("/api/v1/access/me")
             assert resp.status_code == 200, resp.text
-            assert resp.json()["user"]["role"] == "admin"
+            assert resp.json() == {"ip": ip, "role": "admin"}
     finally:
         db = SessionLocal()
         try:
-            db.query(User).filter(User.username == username).delete(synchronize_session=False)
+            db.query(IpRoleBinding).filter(IpRoleBinding.ip_address == ip).delete(
+                synchronize_session=False
+            )
             db.commit()
         finally:
             db.close()
 
 
-def test_ensure_initial_admin_is_idempotent(monkeypatch):
-    username = "bootstrap_idempotent"
-    monkeypatch.setattr(settings.security, "initial_admin_username", username)
-    monkeypatch.setattr(settings.security, "initial_admin_password", "probe123")
+def test_ensure_bootstrap_admin_ips_is_idempotent(monkeypatch):
+    ip = "203.0.113.78"
+    monkeypatch.setattr(settings.access, "bootstrap_admin_ips", [ip])
 
     db = SessionLocal()
     try:
-        created = ensure_initial_admin(db)
-        assert created is not None
-        assert created.role == "admin"
-        assert verify_password("probe123", created.password_hash)
-        assert ensure_initial_admin(db) is None
+        created = ensure_bootstrap_admin_ips(db)
+        assert len(created) == 1
+        assert created[0].role == "admin"
+        assert created[0].ip_address == ip
+        assert ensure_bootstrap_admin_ips(db) == []
 
-        # 已存在管理员时，即使配置密码变化也不覆盖原密码
-        monkeypatch.setattr(settings.security, "initial_admin_password", "changed456")
-        assert ensure_initial_admin(db) is None
+        # 已存在绑定时，即使配置为引导管理员也不覆盖已有角色
+        stored = db.query(IpRoleBinding).filter(IpRoleBinding.ip_address == ip).one()
+        stored.role = "meta_reader"
+        db.commit()
+        assert ensure_bootstrap_admin_ips(db) == []
         db.expire_all()
-        stored = db.query(User).filter(User.username == username).one()
-        assert verify_password("probe123", stored.password_hash)
+        stored = db.query(IpRoleBinding).filter(IpRoleBinding.ip_address == ip).one()
+        assert stored.role == "meta_reader"
     finally:
-        db.query(User).filter(User.username == username).delete(synchronize_session=False)
+        db.query(IpRoleBinding).filter(IpRoleBinding.ip_address == ip).delete(
+            synchronize_session=False
+        )
         db.commit()
         db.close()
 
@@ -1171,7 +1207,7 @@ def test_detail_terms_lineage_do_not_scan_full_column_table(client):
     from app.services.glossary import list_terms
     from app.services.lineage import get_lineage_graph
 
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
     ds_r = client.post(
         "/api/v1/catalog/data-sources",
         json={"name": "ds_sql_guard", "source_type": "mysql"},
@@ -1281,7 +1317,7 @@ def test_detail_terms_lineage_do_not_scan_full_column_table(client):
     event.listen(engine, "before_cursor_execute", _on_exec)
     db = SessionLocal()
     try:
-        detail = get_table_detail(db, t1_id, user_id=1)
+        detail = get_table_detail(db, t1_id, client_ip=ADMIN_IP)
         terms = list_terms(db)
         graph = get_lineage_graph(db, table_id=t1_id, direction="both", depth=3)
     finally:
@@ -1322,7 +1358,7 @@ def test_search_column_branch_single_scan_and_like_prefilter(client):
 
     from app.db.session import engine
 
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
     ds_r = client.post(
         "/api/v1/catalog/data-sources",
         json={"name": "ds_search_perf", "source_type": "mysql"},
@@ -1410,7 +1446,7 @@ def test_search_only_computes_tags_for_candidate_tables(client):
         get_effective_tags_for_table,
     )
 
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
     ds_r = client.post(
         "/api/v1/catalog/data-sources",
         json={"name": "ds_tag_cand", "source_type": "mysql"},
@@ -1512,7 +1548,7 @@ def test_lineage_graph_queries_are_index_scoped_and_skip_big_columns(client):
 
     from app.db.session import engine
 
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
     ds_id = client.post(
         "/api/v1/catalog/data-sources",
         json={"name": "ds_lineage_q", "source_type": "mysql"},
@@ -1620,7 +1656,7 @@ def test_lineage_graph_queries_are_index_scoped_and_skip_big_columns(client):
 
 def test_classification_assets_pagination(client):
     """分类标签资产列表走后端分页，total 只计软删过滤后的可见资产。"""
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
 
     ds_id = client.post(
         "/api/v1/catalog/data-sources",
@@ -1701,7 +1737,7 @@ def test_classification_assets_pagination(client):
 
 
 def test_column_description_and_remark_support_long_text(client):
-    ah = auth_headers(client, "admin", "admin123")
+    ah: dict = {}
     ds_id = client.post(
         "/api/v1/catalog/data-sources",
         json={"name": "ds_long_column_text", "source_type": "mysql"},

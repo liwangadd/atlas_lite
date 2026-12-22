@@ -12,7 +12,7 @@
 - **DDL 导入与批量导入导出**：粘贴 `CREATE TABLE` SQL 一键解析预览并入库；支持 Excel / CSV / JSON 导入导出。
 - **变更审计 Audit**：增删改留痕、字段级前后快照 diff 查看。
 - **收藏夹与保存搜索**：支持资产收藏与常用多维搜索条件保存。
-- **轻量认证与角色权限**：JWT 登录，内置 `admin`（管理员）、`steward`（数据管家）、`viewer`（只读访客）。
+- **IP 角色权限**：免登录，按请求方来源 IP 绑定角色，提供 `admin`（读写元数据 + 绑定 IP）、`meta_mgr`（读写元数据）、`meta_reader`（只读元数据）。
 
 ## 快速开始
 
@@ -32,10 +32,10 @@
 - 后端 API：`http://localhost:8080`
 - Swagger 文档：`http://localhost:8080/docs`
 
-默认演示账号：
-- 管理员：`admin` / `admin123`
-- 数据管家：`steward` / `steward123`
-- 只读访客：`viewer` / `viewer123`
+默认访问角色（按来源 IP 绑定，`config.yaml` 的 `access.bootstrap_admin_ips` 默认将 `127.0.0.1`、`::1` 绑定为管理员）：
+- `admin`：管理员，可读写元数据并管理 IP 绑定（演示种子绑定 `127.0.0.1`）
+- `meta_mgr`：元数据管理员，可读写元数据（演示种子绑定 `10.10.0.2`）
+- `meta_reader`：元数据只读（演示种子绑定 `10.10.0.3`）
 
 ## 常用脚本
 

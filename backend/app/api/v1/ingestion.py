@@ -5,9 +5,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, require_editor
+from app.core.deps import ClientAccess, get_current_access, require_editor
 from app.db.session import get_db
-from app.models.user import User
 from app.schemas.ddl_import import (
     BatchImportSummary,
     DdlImportCommitRequest,
@@ -27,7 +26,7 @@ router = APIRouter(prefix="/ingestion", tags=["ingestion"])
 @router.post("/ddl/parse", response_model=DdlParseResponse)
 def parse_ddl_endpoint(
     payload: DdlParseRequest,
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return parse_ddl_sql(payload.sql_text)
 
@@ -36,7 +35,7 @@ def parse_ddl_endpoint(
 def commit_ddl_endpoint(
     payload: DdlImportCommitRequest,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return import_ddl_commit(db, payload)
 
@@ -48,7 +47,7 @@ async def import_file_endpoint(
     overwrite_existing: bool = Form(default=False),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     content = await file.read()
     return import_from_file(
@@ -66,7 +65,7 @@ def export_metadata_endpoint(
     fmt: str = Query("json", pattern="^(json|csv|xlsx)$"),
     database_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     data, media_type, filename = export_metadata(db, fmt=fmt, database_id=database_id)
     return Response(

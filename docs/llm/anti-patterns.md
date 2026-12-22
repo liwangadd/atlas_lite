@@ -47,7 +47,7 @@ summary: 按症状检索；新增条目须含「症状 → 根因 → 正确做�
 
 - **症状**：首次点击左侧菜单进入尚未访问过的页面时，侧边栏与顶栏整块消失、全屏出现加载态，视觉上等同整页刷新；之后再次进入同一页面不再出现。
 - **根因**：`App.tsx` 最外层用 `<Suspense fallback={<PageLoading />}>` 包住整个 `<Routes>`。懒加载子路由首次挂起时，会命中这个最外层边界，把 `ProtectedLayout` / `AppShell`（侧栏、顶栏）一并替换成 fallback。
-- **正确做法**：Suspense 边界放在路由内容区内：`ProtectedLayout` 返回 `<AppShell><Suspense fallback={<PageLoading />}><Outlet /></Suspense></AppShell>`；登录页单独包 `<Suspense>`。顶层 `Routes` 不包 Suspense。
+- **正确做法**：Suspense 边界放在路由内容区内：`ProtectedLayout` 返回 `<AppShell><Suspense fallback={<PageLoading />}><Outlet /></Suspense></AppShell>`。顶层 `Routes` 不包 Suspense。
 - **可执行确认点**：`frontend/src/App.tsx` 中 `App` 函数内不出现 `<Suspense>`，`ProtectedLayout` 的 `Suspense` 只包 `<Outlet />`；用 Playwright 首次点击每个菜单并用 `requestAnimationFrame` 采样，`.app-shell` 的 `display` 与宽高始终非零，`.page-loading-box` 只出现在 `.app-content` 内。
 
 ## antd Tree 长节点文本把图标挤到上一行

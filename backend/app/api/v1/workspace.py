@@ -5,10 +5,9 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.deps import ClientAccess, get_current_access
 from app.core.pagination import PaginationParams
 from app.db.session import get_db
-from app.models.user import User
 from app.schemas.user_pref import (
     FavoriteCreate,
     FavoriteListResponse,
@@ -39,11 +38,11 @@ def list_favorites_endpoint(
     sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
     pagination: PaginationParams = Depends(),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
     items, total, type_counts = list_favorites(
         db,
-        current_user.id,
+        access.ip,
         keyword=keyword,
         entity_type=entity_type,
         sort_by=sort_by,
@@ -64,52 +63,52 @@ def list_favorites_endpoint(
 def add_favorite_endpoint(
     payload: FavoriteCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
-    return add_favorite(db, current_user.id, payload)
+    return add_favorite(db, access.ip, payload)
 
 
 @router.post("/favorites/toggle")
 def toggle_favorite_endpoint(
     payload: FavoriteCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
-    return toggle_favorite(db, current_user.id, payload)
+    return toggle_favorite(db, access.ip, payload)
 
 
 @router.delete("/favorites/{favorite_id}", status_code=204)
 def remove_favorite_endpoint(
     favorite_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
-    remove_favorite(db, current_user.id, favorite_id)
+    remove_favorite(db, access.ip, favorite_id)
     return Response(status_code=204)
 
 
 @router.get("/saved-searches", response_model=List[SavedSearchRead])
 def list_saved_searches_endpoint(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
-    return list_saved_searches(db, current_user.id)
+    return list_saved_searches(db, access.ip)
 
 
 @router.post("/saved-searches", response_model=SavedSearchRead, status_code=201)
 def create_saved_search_endpoint(
     payload: SavedSearchCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
-    return create_saved_search(db, current_user.id, payload)
+    return create_saved_search(db, access.ip, payload)
 
 
 @router.delete("/saved-searches/{search_id}", status_code=204)
 def delete_saved_search_endpoint(
     search_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: ClientAccess = Depends(get_current_access),
 ):
-    delete_saved_search(db, current_user.id, search_id)
+    delete_saved_search(db, access.ip, search_id)
     return Response(status_code=204)

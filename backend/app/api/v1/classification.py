@@ -5,10 +5,9 @@ from typing import List
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, require_editor
+from app.core.deps import ClientAccess, get_current_access, require_editor
 from app.core.pagination import PaginationPage, PaginationParams
 from app.db.session import get_db
-from app.models.user import User
 from app.schemas.classification import (
     AttachTagPayload,
     BlockPropagationPayload,
@@ -39,7 +38,7 @@ router = APIRouter(prefix="/classifications", tags=["classifications"])
 @router.get("", response_model=List[ClassificationRead])
 def list_classifications_endpoint(
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return list_classifications(db)
 
@@ -48,7 +47,7 @@ def list_classifications_endpoint(
 def create_classification_endpoint(
     payload: ClassificationCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return create_classification(db, payload)
 
@@ -58,7 +57,7 @@ def update_classification_endpoint(
     cls_id: int,
     payload: ClassificationUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     return update_classification(db, cls_id, payload)
 
@@ -67,7 +66,7 @@ def update_classification_endpoint(
 def delete_classification_endpoint(
     cls_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     delete_classification(db, cls_id)
     return Response(status_code=204)
@@ -78,7 +77,7 @@ def list_classification_assets_endpoint(
     cls_id: int,
     pagination: PaginationParams = Depends(),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return list_assets_by_classification(
         db, cls_id, page=pagination.page, page_size=pagination.page_size
@@ -90,7 +89,7 @@ def get_entity_tags_endpoint(
     entity_type: str,
     entity_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _access: ClientAccess = Depends(get_current_access),
 ):
     return get_entity_tags(db, entity_type, entity_id)
 
@@ -99,9 +98,9 @@ def get_entity_tags_endpoint(
 def attach_tag_endpoint(
     payload: AttachTagPayload,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    access: ClientAccess = Depends(require_editor),
 ):
-    att = attach_tag(db, payload, actor_name=current_user.username)
+    att = attach_tag(db, payload, actor_name=access.ip)
     return {"id": att.id}
 
 
@@ -110,7 +109,7 @@ def update_tag_attachment_endpoint(
     attachment_id: int,
     payload: UpdateTagAttachmentPayload,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     att = update_tag_attachment(db, attachment_id, payload)
     return {
@@ -125,7 +124,7 @@ def update_tag_attachment_endpoint(
 def detach_tag_endpoint(
     attachment_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     detach_tag(db, attachment_id)
     return Response(status_code=204)
@@ -135,9 +134,9 @@ def detach_tag_endpoint(
 def block_propagation_endpoint(
     payload: BlockPropagationPayload,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_editor),
+    access: ClientAccess = Depends(require_editor),
 ):
-    blk = block_propagation(db, payload, actor_name=current_user.username)
+    blk = block_propagation(db, payload, actor_name=access.ip)
     return {"id": blk.id}
 
 
@@ -145,7 +144,7 @@ def block_propagation_endpoint(
 def unblock_propagation_endpoint(
     block_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_editor),
+    _access: ClientAccess = Depends(require_editor),
 ):
     unblock_propagation(db, block_id)
     return Response(status_code=204)

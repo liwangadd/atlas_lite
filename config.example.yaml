@@ -47,9 +47,8 @@ logging:
   backup_count: 5
   format: "%(asctime)s %(levelname)-5s [%(name)s] %(message)s"
 
-security:
-  secret_key: "CHANGE_ME_IN_PRODUCTION_ATLAS_LITE_SECRET"
-  algorithm: "HS256"
-  access_token_expire_minutes: 120
-  initial_admin_username: "admin"
-  initial_admin_password: "admin123"
+access:
+  # 首次启动自动绑定为 admin 的来源 IP（已有绑定不覆盖角色）；请按实际访问入口调整
+  bootstrap_admin_ips:
+    - "127.0.0.1"
+    - "::1"

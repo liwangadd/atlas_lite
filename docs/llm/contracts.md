@@ -16,9 +16,9 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
 ## 2. 枚举与角色权限（与 `backend/app/core/constants.py`、`frontend/src/utils/metaOptions.ts` 同步）
 
 ### 角色 (`USER_ROLES`)
-- `admin`：管理员（全部读写、用户与配置、破坏性删除、导入导出）
-- `steward`：数据管家（元数据/标签/血缘/术语/DDL 导入读写、审计查看）
-- `viewer`：只读访客（浏览目录、搜索、血缘、术语、个人收藏与保存搜索）
+- `admin`：管理员（读写全部元数据，并可通过 IP 访问控制绑定/修改/解绑来源 IP 角色）
+- `meta_mgr`：元数据管理员（读写全部元数据：目录/标签/血缘/术语/DDL 与批量导入导出/审计查看）
+- `meta_reader`：元数据只读（只读元数据与导出；可维护本来源 IP 的个人收藏与保存搜索）
 
 ### 数据源类型 (`DATA_SOURCE_TYPES`)
 - `mysql` / `postgresql` / `hive` / `clickhouse` / `oracle` / `starrocks` / `doris` / `other`
@@ -98,7 +98,7 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
   - `sort_by`：`created_at`（默认）或 `name`；`sort_order`：`desc`（默认）或 `asc`，非法值返回 `422`。
 - 响应体：`{ items: FavoriteRead[], total: number, page: number, page_size: number, type_counts: Record<string, number> }`。
 - `FavoriteRead.table_id`：可定位到具体数据表的收藏才返回该表 ID（`table` 取自身；`process` 取其关联的首张表），其余类型为 `null`；前端「我的收藏」用 `buildEntityPath(entity_type, entity_id, table_id)` 跳转，`process` 因此进入对应表详情页的血缘模块。
-- `items` 为按筛选与排序后的当前页数据，`total` 为筛选后的总条数；`type_counts` 统计当前用户全部收藏按 `entity_type` 的数量，不受 `keyword` / `entity_type` 与分页影响，用于前端类型筛选芯片计数与「全部」总数。
+- `items` 为按筛选与排序后的当前页数据，`total` 为筛选后的总条数；`FavoriteRead` / `SavedSearchRead` 均含 `client_ip`（收藏/保存搜索按来源 IP 隔离）；`type_counts` 统计当前来源 IP 全部收藏按 `entity_type` 的数量，不受 `keyword` / `entity_type` 与分页影响，用于前端类型筛选芯片计数与「全部」总数。
 - 排序语义：`created_at` 按 `(created_at, id)`，`name` 按 `(entity_name.casefold(), id)`，`sort_order=desc` 时整体反转。
 - 前端「我的收藏」页的关键词搜索（300ms 防抖 + 回车立即提交）、类型筛选、排序与分页均调用该接口；移除收藏后若当前页为空则回退上一页。
 
@@ -127,3 +127,18 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
 - 连线删除：图上悬停连线可删除，确认后调用 `DELETE /api/v1/lineage/edges/{edge_id}`，成功后刷新当前表详情（上下游计数）与血缘图。
 - 任务节点点击：调用 `GET /api/v1/lineage/processes/{process_id}`，以抽屉展示任务类型、负责人、描述、输入/输出表（可点击跳转对应表详情血缘模块）与转换 SQL。
 - 后端血缘接口（中心表图、任务列表、任务详情、任务/连线增删）保留不变；`GET /api/v1/lineage/graph` 不传 `table_id` 的全局图能力仍可用，但前端不再提供全局入口。
+
+## 12. IP 角色访问控制契约
+
+- 平台已移除登录、密码、JWT 与用户账号；所有 `/api/v1/**` 请求按来源 IP 决定角色，来源 IP 取 `request.client.host` 并归一化（IPv4-mapped IPv6 还原为 IPv4）。
+- 角色绑定表 `ip_role_binding`：`ip_address` 唯一，`role` 取 `USER_ROLES`（`admin` / `meta_mgr` / `meta_reader`），可带 `remark`。
+- 未绑定 IP 访问任意业务接口返回 `403`，错误码 `IP_NOT_BOUND`；角色无权执行返回 `403`，错误码 `PERMISSION_DENIED`。
+- 启动时 `ensure_bootstrap_admin_ips` 将配置 `access.bootstrap_admin_ips` 中的 IP 绑定为 `admin`（已存在绑定时不覆盖其角色）；生产环境应配置实际管理员来源 IP，经反向代理部署时须由代理/uvicorn 透传真实客户端 IP。
+- 当前身份查询：`GET /api/v1/access/me` 返回 `{ ip, role }`，前端据此显示当前 IP、角色与编辑类操作可用性。
+- IP 绑定管理（仅 `admin`）：
+  - `GET /api/v1/access/bindings` 返回全部绑定（按 `id` 升序）；
+  - `POST /api/v1/access/bindings` 传 `{ ip_address, role, remark? }` 新建绑定，重复 IP 返回 `409 IP_BINDING_EXISTS`，非法 IP 返回 `422`；
+  - `PUT /api/v1/access/bindings/{binding_id}` 传 `{ role, remark? }` 修改角色与备注，不存在返回 `404 IP_BINDING_NOT_FOUND`；
+  - `DELETE /api/v1/access/bindings/{binding_id}` 解绑，成功后返回 `204`，不存在返回 `404 IP_BINDING_NOT_FOUND`。
+- 审计日志 `actor_name` 与 `actor_ip` 记录来源 IP；打标/屏蔽/术语关联的 `created_by` 也记录来源 IP。
+- 历史收藏与保存搜索迁移时以 `legacy-user-{原 user_id}` 作为 `client_ip` 保留；新数据按当前来源 IP 归属。

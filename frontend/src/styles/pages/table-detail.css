@@ -806,6 +806,22 @@
   background: var(--ui-bg-sunken);
 }
 
+/* 全局搜索跳转定位字段行：闪烁三次后恢复正常 */
+@keyframes td-row-flash-pulse {
+  0%,
+  100% {
+    background-color: var(--ui-bg-container);
+  }
+  50% {
+    background-color: var(--ui-brand-3);
+  }
+}
+
+.td-row-flash td,
+.td-fcard.td-row-flash {
+  animation: td-row-flash-pulse var(--ui-motion-flash) var(--ui-ease) 3;
+}
+
 .td-ftable td.td-fcell-ord {
   color: var(--ui-text-4);
   font-size: var(--ui-font-size-xs);

@@ -2,7 +2,7 @@
 
 /**
  * 将实体映射到前端详情路由。
- * column 借助所属 table_id 跳转到表详情；process 无独立页面，借助关联表 table_id 跳转表详情血缘模块，缺省回资产目录。
+ * column 借助所属 table_id 跳转到表详情并携带 column_id 供详情页定位闪烁字段行；process 无独立页面，借助关联表 table_id 跳转表详情血缘模块，缺省回资产目录。
  */
 export function buildEntityPath(
   entityType: string,
@@ -13,7 +13,7 @@ export function buildEntityPath(
     case "table":
       return `/tables/${entityId}`;
     case "column":
-      return tableId ? `/tables/${tableId}` : "/catalog";
+      return tableId ? `/tables/${tableId}?column_id=${entityId}` : "/catalog";
     case "classification":
       return `/classifications?id=${entityId}`;
     case "glossary_term":

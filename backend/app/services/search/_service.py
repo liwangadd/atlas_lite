@@ -695,7 +695,7 @@ def quick_search(
         if item.entity_type == "table":
             path = f"/tables/{item.entity_id}"
         elif item.entity_type == "column" and item.table_id:
-            path = f"/tables/{item.table_id}"
+            path = f"/tables/{item.table_id}?column_id={item.entity_id}"
         elif item.entity_type == "classification":
             path = f"/classifications?id={item.entity_id}"
         elif item.entity_type == "glossary_term":

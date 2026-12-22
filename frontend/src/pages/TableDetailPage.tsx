@@ -89,6 +89,8 @@ const DETAIL_TABS: Array<{ key: DetailTab; label: string }> = [
 const TOPBAR_HEIGHT = 56;
 const EMPTY_DDL = "-- 暂无 DDL 快照 --";
 const GOV_TAG_LIMIT = 8;
+// 字段行闪烁 0.6s × 3 次，兜底定时略长于动画总时长
+const FIELD_FLASH_TOTAL_MS = 1900;
 const LINEAGE_DIRECTION_OPTIONS: Array<{
   value: "both" | "upstream" | "downstream";
   label: string;
@@ -213,9 +215,12 @@ export function TableDetailPage() {
 
   const [colQuery, setColQuery] = useState("");
   const [colFilter, setColFilter] = useState<ColumnFilter>("all");
+  const [flashColumnId, setFlashColumnId] = useState<number | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [pendingKeys, setPendingKeys] = useState<Record<string, boolean>>({});
   const pendingRef = useRef<Record<string, boolean>>({});
+  const flashColumnTimerRef = useRef<number | null>(null);
+  const lastFlashColumnKeyRef = useRef("");
 
   // 弹窗状态
   const [editTableOpen, setEditTableOpen] = useState(false);
@@ -257,6 +262,8 @@ export function TableDetailPage() {
 
   const rawTab = searchParams.get("tab");
   const activeTab: DetailTab = isDetailTab(rawTab) ? rawTab : "schema";
+  const rawColumnId = searchParams.get("column_id");
+  const targetColumnId = rawColumnId && /^\d+$/.test(rawColumnId) ? Number(rawColumnId) : null;
 
   const setActiveTab = useCallback(
     (tab: DetailTab) => {
@@ -424,7 +431,42 @@ export function TableDetailPage() {
     processSeqRef.current += 1;
     setProcessDrawerOpen(false);
     setProcessDetail(null);
+    if (flashColumnTimerRef.current) window.clearTimeout(flashColumnTimerRef.current);
+    flashColumnTimerRef.current = null;
+    lastFlashColumnKeyRef.current = "";
+    setFlashColumnId(null);
   }, [tableId]);
+
+  // 全局搜索点击字段结果进入：清空字段筛选后对目标字段行闪烁三次（仅首次进入触发）
+  useEffect(() => {
+    if (!detail || targetColumnId === null || activeTab !== "schema") return;
+    if (!detail.columns.some((c) => c.id === targetColumnId)) return;
+    const key = `${detail.id}:${targetColumnId}`;
+    if (lastFlashColumnKeyRef.current === key) return;
+    lastFlashColumnKeyRef.current = key;
+    setColQuery("");
+    setColFilter("all");
+    setFlashColumnId(targetColumnId);
+    if (flashColumnTimerRef.current) window.clearTimeout(flashColumnTimerRef.current);
+    flashColumnTimerRef.current = window.setTimeout(() => {
+      flashColumnTimerRef.current = null;
+      setFlashColumnId(null);
+    }, FIELD_FLASH_TOTAL_MS);
+  }, [detail, targetColumnId, activeTab]);
+
+  // 目标字段行渲染后滚入可视区，配合闪烁吸引注意
+  useEffect(() => {
+    if (flashColumnId === null || activeTab !== "schema") return;
+    const row = document.getElementById(`td-field-${flashColumnId}`);
+    if (row) row.scrollIntoView({ behavior: "auto", block: "center" });
+  }, [flashColumnId, activeTab, detail, isCompact, colQuery, colFilter]);
+
+  useEffect(
+    () => () => {
+      if (flashColumnTimerRef.current) window.clearTimeout(flashColumnTimerRef.current);
+    },
+    [],
+  );
 
   // 非法 tab 参数回退到默认模块并清理 URL
   useEffect(() => {
@@ -1121,7 +1163,11 @@ export function TableDetailPage() {
               ) : isCompact ? (
                 <div className="td-field-cards">
                   {filteredColumns.map((col) => (
-                    <article className="td-fcard" key={col.id}>
+                    <article
+                      className={`td-fcard${col.id === flashColumnId ? " td-row-flash" : ""}`}
+                      id={`td-field-${col.id}`}
+                      key={col.id}
+                    >
                       <div className="td-fcard-head">
                         <span className="td-fcard-ord">#{col.ordinal_position}</span>
                         <span className="td-fname mono-text">{col.name}</span>
@@ -1200,7 +1246,11 @@ export function TableDetailPage() {
                     </thead>
                     <tbody>
                       {filteredColumns.map((col) => (
-                        <tr key={col.id}>
+                        <tr
+                          key={col.id}
+                          id={`td-field-${col.id}`}
+                          className={col.id === flashColumnId ? "td-row-flash" : undefined}
+                        >
                           <td className="td-fcell-ord">{col.ordinal_position}</td>
                           <td>
                             <div className="td-fname-line">

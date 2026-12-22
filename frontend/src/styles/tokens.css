@@ -179,6 +179,7 @@
   /* ---- 动效（指数缓动，克制时长） ---- */
   --ui-motion-fast: 150ms;
   --ui-motion-base: 220ms;
+  --ui-motion-flash: 600ms;
   --ui-motion-skeleton: 1400ms;
   --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
 

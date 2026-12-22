@@ -85,6 +85,7 @@ summary: API 分页/错误码/枚举/角色权限、双通道标签传播、血�
 - 前缀关键字必须以空白或 `:` / `：` 与查询词分隔；未跟分隔符时按普通关键词处理。仅输入前缀加空格（如 `表 `）时按该类型浏览全部资产。
 - 命令面板支持 `Tab` 补全唯一类型前缀（如 `t` → `table `），`↑/↓` 切换结果，回车打开当前项；无结果或点击「查看全部结果」时跳转 `/search?keyword=...&entity_type=...`（空值省略）。
 - 快捷搜索接口 `GET /api/v1/search/quick` 支持 `entity_type` 查询参数（取值同 `ENTITY_TYPES`），与 `GET /api/v1/search` 的 `entity_type` 过滤语义一致；`keyword` 可为空，仅按类型浏览。
+- 搜索结果跳转：`column` 结果借助 `table_id` 进入 `/tables/{table_id}?column_id={entity_id}`（全局搜索页 `buildEntityPath` 与快捷搜索 `path` 一致）；表详情页在字段结构模块把对应字段行滚入可视区并闪烁三次后恢复常态，不保留常驻高亮。
 - `process`（血缘任务）无独立页面：搜索结果通过 `table_id` 返回该任务关联的首张表（`LineageEdge` 中最小的 `table_id`），前端跳转 `/tables/{table_id}?tab=lineage`；任务未关联任何表时 `table_id` 为 `null`，快捷搜索兜底回 `/catalog`。
 - 全局搜索页提交时把类型前缀归并到筛选状态 `entity_type`，输入框只保留查询词；筛选芯片与左侧「资产类型」Facet 同步高亮，保存搜索时以生效的 `keyword` 与 `entity_type` 落库。
 

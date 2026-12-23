@@ -304,6 +304,9 @@ export function SearchPage() {
                           </div>
                           <div className="search-result-sub">
                             {item.subtitle}
+                            {item.entity_type !== "table" && item.table_display_name
+                              ? ` · ${item.table_display_name}`
+                              : ""}
                             {item.owner ? ` · 负责人：${item.owner}` : ""}
                           </div>
                         </div>

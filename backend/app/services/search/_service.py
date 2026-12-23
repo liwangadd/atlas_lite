@@ -91,6 +91,7 @@ def _row_to_item(
             display_name=row["display_name"],
             description=row["description"],
             table_id=entity_id,
+            table_display_name=row["display_name"],
             data_source_name=ds_name,
             database_name=db_name,
             source_type=row["source_type"],
@@ -112,6 +113,7 @@ def _row_to_item(
             display_name=row["comment"],
             description=row["description"] or row["remark"],
             table_id=int(row["table_id"]),
+            table_display_name=row["table_display_name"],
             data_source_name=ds_name,
             database_name=db_name,
             source_type=row["source_type"],
@@ -460,6 +462,7 @@ def search_assets(
             c.c.data_type.label("data_type"),
             t.c.id.label("table_id"),
             t.c.name.label("table_name"),
+            t.c.display_name.label("table_display_name"),
             t.c.owner.label("owner"),
             ds.c.name.label("ds_name"),
             dm.c.name.label("db_name"),
@@ -711,6 +714,7 @@ def quick_search(
                 title=item.title,
                 subtitle=item.subtitle,
                 display_name=item.display_name,
+                table_display_name=item.table_display_name,
                 path=path,
             )
         )

@@ -386,11 +386,26 @@ def test_table_display_name_and_column_detail_fields(client):
     sr = client.get("/api/v1/search?keyword=更新后的字段说明", headers=ah)
     assert sr.status_code == 200
     items = sr.json()["items"]
-    assert any(i["entity_type"] == "column" and i["entity_id"] == col_id for i in items)
+    col_item = next(
+        (i for i in items if i["entity_type"] == "column" and i["entity_id"] == col_id), None
+    )
+    assert col_item is not None
+    assert col_item["table_display_name"] == "中文展示表"
+    quick_items = client.get(
+        "/api/v1/search/quick", params={"keyword": "更新后的字段说明"}, headers=ah
+    ).json()
+    quick_col_item = next(
+        (i for i in quick_items if i["entity_type"] == "column" and i["entity_id"] == col_id),
+        None,
+    )
+    assert quick_col_item is not None
+    assert quick_col_item["table_display_name"] == "中文展示表"
     table_sr = client.get("/api/v1/search?keyword=中文展示表", headers=ah)
     assert table_sr.status_code == 200
     assert any(
-        i["entity_type"] == "table" and i["display_name"] == "中文展示表"
+        i["entity_type"] == "table"
+        and i["display_name"] == "中文展示表"
+        and i["table_display_name"] == "中文展示表"
         for i in table_sr.json()["items"]
     )
 

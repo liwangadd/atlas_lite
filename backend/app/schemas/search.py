@@ -13,6 +13,7 @@ class SearchResultItem(BaseModel):
     display_name: Optional[str] = None
     description: Optional[str] = None
     table_id: Optional[int] = None
+    table_display_name: Optional[str] = None
     data_source_name: Optional[str] = None
     database_name: Optional[str] = None
     source_type: Optional[str] = None
@@ -41,4 +42,5 @@ class QuickSearchItem(BaseModel):
     title: str
     subtitle: str
     display_name: Optional[str] = None
+    table_display_name: Optional[str] = None
     path: str

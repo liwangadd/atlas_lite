@@ -222,7 +222,12 @@ export function CommandPalette() {
                         <span className="cmd-result-cn">{item.display_name}</span>
                       ) : null}
                     </div>
-                    <div className="cmd-result-sub">{item.subtitle}</div>
+                    <div className="cmd-result-sub">
+                      {item.subtitle}
+                      {item.entity_type !== "table" && item.table_display_name
+                        ? ` · ${item.table_display_name}`
+                        : ""}
+                    </div>
                   </div>
                 </div>
                 <span className="atlas-tag-badge atlas-tag-badge-slate">

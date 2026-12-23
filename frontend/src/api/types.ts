@@ -295,6 +295,7 @@ export interface SearchResultItem {
   display_name?: string | null;
   description?: string | null;
   table_id?: number | null;
+  table_display_name?: string | null;
   data_source_name?: string | null;
   database_name?: string | null;
   source_type?: string | null;
@@ -323,6 +324,7 @@ export interface QuickSearchItem {
   title: string;
   subtitle: string;
   display_name?: string | null;
+  table_display_name?: string | null;
   path: string;
 }
 
